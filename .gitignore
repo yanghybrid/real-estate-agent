@@ -1,1 +1,12 @@
-.aider*
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+env/
+venv/
+ENV/
+data/*.db
+data/*.sqlite
+.pytest_cache/
+.mypy_cache/

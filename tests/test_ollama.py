@@ -1,0 +1,30 @@
+import pytest
+from unittest.mock import AsyncMock, patch
+from core.ollama.client import OllamaClient
+
+@pytest.mark.asyncio
+async def test_generate_text_success():
+    """Tests successful text generation with mocked HTTP response."""
+    client = OllamaClient(base_url="http://localhost:11434", model_name="test-model")
+    
+    mock_response = AsyncMock()
+    mock_response.json.return_value = {"response": "Hello World"}
+    mock_response.raise_for_status = AsyncMock()
+
+    with patch("httpx.AsyncClient.post", return_value=mock_response):
+        result = await client.generate_text("Hi")
+        assert result == "Hello World"
+
+@pytest.mark.asyncio
+async def test_generate_structured_json_success():
+    """Tests successful JSON generation with mocked HTTP response."""
+    client = OllamaClient(base_url="http://localhost:11434", model_name="test-model")
+    
+    mock_response = AsyncMock()
+    mock_response.json.return_value = {"response": '{"issue": "roof damage", "confidence": 0.9}'}
+    mock_response.raise_for_status = AsyncMock()
+
+    with patch("httpx.AsyncClient.post", return_value=mock_response):
+        result = await client.generate_structured_json("Analyze this")
+        assert result["issue"] == "roof damage"
+        assert result["confidence"] == 0.9

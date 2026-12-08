@@ -1,0 +1,4 @@
+
+## Configuration
+
+Configuration is managed via `config/settings.yaml`. You can override specific settings using environment variables.
