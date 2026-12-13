@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from typing import Optional, List, Any, Dict
+from typing import Optional, List, Any, Dict, Union
 from core.logger import logger
 
 class DatabaseManager:
@@ -290,15 +290,14 @@ class DatabaseManager:
             conn.commit()
         logger.info("Database initialization complete.")
 
-    def execute_query(self, query: str, params: tuple = ()) -> List[Dict[str, Any]]:
-        """Executes a query and returns results as a list of dictionaries."""
+    def execute_query(self, query: str, params: tuple = ()) -> List[Any]:
+        """Executes a query and returns results as a list of sqlite3.Row objects."""
         with self._get_connection() as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute(query, params)
             if query.strip().upper().startswith("SELECT"):
-                rows = cursor.fetchall()
-                return [dict(row) for row in rows]
+                return cursor.fetchall()
             conn.commit()
             return []
 
