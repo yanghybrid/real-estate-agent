@@ -1,4 +1,5 @@
 import pytest
+import os
 from core.database.manager import DatabaseManager
 
 def test_database_initialization(temp_db_path):
