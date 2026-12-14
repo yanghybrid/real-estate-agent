@@ -1,27 +1,47 @@
 import pytest
-from config.models import AppConfig, OllamaConfig, GeographicConfig
+from config.models import AppConfig
 
 def test_config_validation():
-    """Tests that Pydantic models validate correctly."""
+    """Tests that Pydantic models validate correctly with the new schema."""
     valid_data = {
-        "ollama": {"base_url": "http://localhost:11434", "model_name": "gemma2"},
-        "geography": {"target_city": "Cupertino", "state": "CA"},
-        "processing": {"imagery_years": [2022]},
-        "data_sources": {"permissions_notes": "test"},
-        "storage_path": "./test_data"
+        "application": {
+            "name": "test-agent",
+            "environment": "test",
+            "timezone": "UTC"
+        },
+        "target": {
+            "city": "Cupertino",
+            "state": "CA"
+        },
+        "ollama": {
+            "base_url": "http://localhost:11434", 
+            "preferred_model": "gemma2"
+        },
+        "imagery": {
+            "preferred_years": [2022]
+        },
+        "scanning": {},  # Uses defaults
+        "requests": {},  # Uses defaults
+        "scoring": {},   # Uses defaults
+        "storage": {
+            "database": "./test_data/test.db"
+        },
+        "dashboard": {}, # Uses defaults
+        "data_sources": {
+            "permissions_notes": "test"
+        }
     }
     config = AppConfig(**valid_data)
-    assert config.ollama.model_name == "gemma2"
-    assert config.geography.target_city == "Cupertino"
+    assert config.ollama.preferred_model == "gemma2"
+    assert config.target.city == "Cupertino"
+    assert config.storage.database == "./test_data/test.db"
 
 def test_config_invalid_data():
     """Tests that invalid data raises validation errors."""
+    # Missing required top-level keys like 'target' or 'ollama'
     invalid_data = {
+        "application": {"name": "test"},
         "ollama": {"base_url": 123},  # Should be string
-        "geography": {"target_city": "Cupertino"},
-        "processing": {},
-        "data_sources": {},
-        "storage_path": "./test"
     }
     with pytest.raises(Exception):
         AppConfig(**invalid_data)
