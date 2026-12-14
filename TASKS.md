@@ -9,7 +9,7 @@
 
 ## Phase 2: Data Ingestion
 - [x] Provider architecture and registry
-- [ ] GIS Scraper (Cupertino/Santa Clara County)
+- [ ] GIS Scraper (Cupertino/Santa Clara County) - *Mock implemented*
 - [ ] School boundary polygon parsing and spatial joins
 - [ ] Imagery downloader with rate limiting and caching
 - [ ] Coordinate system conversion tools
