@@ -10,3 +10,7 @@ data/*.db
 data/*.sqlite
 .pytest_cache/
 .mypy_cache/
+
+*.egg-info/
+build/
+dist/
