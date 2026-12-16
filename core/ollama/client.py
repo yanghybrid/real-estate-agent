@@ -17,12 +17,13 @@ class OllamaClient:
             "prompt": prompt,
             "stream": False
         }
-        
+
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                return response.json().get("response", "")
+                json_response = response.json()
+                return json_response.get("response", "")
             except Exception as e:
                 logger.error(f"Ollama text generation failed: {e}")
                 raise
@@ -36,12 +37,13 @@ class OllamaClient:
             "images": [image_base64],
             "stream": False
         }
-        
+
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                return response.json().get("response", "")
+                json_response = response.json()
+                return json_response.get("response", "")
             except Exception as e:
                 logger.error(f"Ollama vision generation failed: {e}")
                 raise
@@ -57,12 +59,13 @@ class OllamaClient:
             "stream": False,
             "format": "json"
         }
-        
+
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                content = response.json().get("response", "{}")
+                json_response = response.json()
+                content = json_response.get("response", "{}")
                 return json.loads(content)
             except Exception as e:
                 logger.error(f"Ollama structured JSON generation failed: {e}")

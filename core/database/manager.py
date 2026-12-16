@@ -308,3 +308,33 @@ class DatabaseManager:
             cursor.execute(query, params)
             conn.commit()
             return cursor.lastrowid
+
+    def get_imagery_id_by_path(self, image_path: str) -> Optional[int]:
+        """Retrieves the imagery ID associated with a specific file path."""
+        query = "SELECT id FROM property_imagery WHERE image_path = ?"
+        results = self.execute_query(query, (image_path,))
+        return results[0]['id'] if results else None
+
+    def save_analysis_result(self, imagery_id: int, overall_score: float, confidence: float, model_name: str) -> int:
+        """Persists an AI analysis result to the database."""
+        query = """
+            INSERT INTO ai_analysis_results (imagery_id, overall_score, confidence, model_name)
+            VALUES (?, ?, ?, ?)
+        """
+        return self.execute_non_query(query, (imagery_id, overall_score, confidence, model_name))
+
+    def save_observation(self, analysis_id: int, category: str, condition: str, evidence: str, visibility: str, confidence: float) -> int:
+        """Persists an individual observation from an analysis."""
+        query = """
+            INSERT INTO condition_observations (analysis_id, category, condition, evidence_description, visibility_status, confidence)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """
+        return self.execute_non_query(query, (analysis_id, category, condition, evidence, visibility, confidence))
+
+    def save_historical_comparison(self, property_id: int, prev_imagery_id: int, curr_imagery_id: int, trend: str, description: str) -> int:
+        """Persists a historical comparison result."""
+        query = """
+            INSERT INTO historical_comparisons (property_id, previous_imagery_id, current_imagery_id, trend, change_description)
+            VALUES (?, ?, ?, ?, ?)
+        """
+        return self.execute_non_query(query, (property_id, prev_imagery_id, curr_imagery_id, trend, description))

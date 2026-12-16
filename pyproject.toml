@@ -9,6 +9,19 @@ dependencies = [
     "httpx>=0.27.0",
     "python-dotenv>=1.0.1",
     "pytest-asyncio>=0.23.0",
+    "geopandas",
+    "shapely",
+    "rasterio",
+    "pyproj",
+    "pillow",
+    "opencv-python",
+    "numpy",
+    "streamlit",
+    "pandas",
+    "folium",
+    "streamlit-folium",
+    "plotly",
+    "apscheduler",
 ]
 
 [tool.pytest.ini_options]
