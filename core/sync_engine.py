@@ -299,7 +299,8 @@ class SyncEngine:
         # 2. Run Vision Agent
         logger.info(f"Starting AI analysis for property {property_id} using image {image_path}")
         agent = VisionAgent(self.ollama_client)
-        base64_img = ImageUtils.image_to_base64(image_path)
+        parcel = self.db.execute_query("SELECT geometry FROM parcels WHERE property_id=?", (property_id,))
+        base64_img = ImageUtils.parcel_image(image_path, parcel[0]["geometry"])
         analysis_result = await agent.run(base64_img)
 
         # 3. Persist Analysis Results

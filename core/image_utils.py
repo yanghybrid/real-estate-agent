@@ -50,3 +50,39 @@ class ImageUtils:
         except Exception as e:
             logger.error(f"Failed to convert image to base64: {e}")
             raise
+
+    @staticmethod
+    def parcel_image(image_path: str, wkt_geometry: str) -> str:
+        """Mask neighboring lots using the square Web Mercator export extent."""
+        import math
+        from PIL import ImageDraw
+
+        geom = load_wkt(wkt_geometry)
+        if geom.geom_type not in ("Polygon", "MultiPolygon"):
+            return ImageUtils.image_to_base64(image_path)
+
+        def project(lat):
+            return math.degrees(math.asinh(math.tan(math.radians(lat))))
+
+        west, south, east, north = ImageUtils.get_buffered_bbox(wkt_geometry)
+        bottom, top = project(south), project(north)
+        with Image.open(image_path) as source:
+            image = source.convert("RGB")
+        width, height = image.size
+        scale = min(width / (east - west), height / (top - bottom))
+
+        def pixels(ring):
+            return [(width / 2 + (x - (west + east) / 2) * scale,
+                     height / 2 - (project(y) - (top + bottom) / 2) * scale)
+                    for x, y, *_ in ring.coords]
+
+        mask = Image.new("L", image.size)
+        draw = ImageDraw.Draw(mask)
+        for part in getattr(geom, "geoms", [geom]):
+            draw.polygon(pixels(part.exterior), fill=255)
+            for hole in part.interiors:
+                draw.polygon(pixels(hole), fill=0)
+        image = Image.composite(image, Image.new("RGB", image.size, "#808080"), mask)
+        output = BytesIO()
+        image.save(output, "JPEG", quality=95)
+        return base64.b64encode(output.getvalue()).decode("ascii")

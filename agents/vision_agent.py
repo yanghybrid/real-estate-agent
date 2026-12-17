@@ -28,9 +28,11 @@ class VisionAgent(BaseAgent):
         self.client = ollama_client
         # The prompt is designed to force the model into a strict JSON schema
         self.analysis_prompt = (
-            "Inspect only the central parcel. Ignore neighboring properties. "
+            "Inspect only the central parcel. Ignore neighboring properties and the gray mask. "
             "Never infer occupancy, people, ownership, or causes. Report only directly visible conditions. "
             "Shadows, roof color and trees alone are not damage. Omit hidden or absent features. "
+            "Do not claim cracks, missing tiles, leaks or structural damage at this resolution. "
+            "Only report large, unambiguous features. When uncertain omit the category. "
             "Use each category at most once. If no building is discernible return an empty observations array. "
             "Keep evidence concise and identify the location in the photo. "
             "Analyze this aerial imagery and identify visible exterior maintenance issues. "

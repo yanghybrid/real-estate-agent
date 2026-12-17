@@ -69,6 +69,8 @@ async def run_analyze_property(args):
     db_path = "data/database/real_estate.db"
     db = DatabaseManager(db_path)
     engine = create_engine(db)
+    if (args.limit is not None and args.limit < 1) or (args.property is not None and args.property < 1):
+        raise SystemExit("Property ID and batch limit must be positive")
     years = [int(y.strip()) for y in args.years.split(",")]
     failed = False
     for year in years:
