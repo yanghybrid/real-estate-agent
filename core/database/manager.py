@@ -297,7 +297,7 @@ class DatabaseManager:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute(query, params)
-            if query.strip().upper().startswith("SELECT"):
+            if cursor.description is not None:
                 return cursor.fetchall()
             conn.commit()
             return []

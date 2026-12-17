@@ -37,7 +37,7 @@ page = st.sidebar.radio("Navigate", ["Maintenance Ranking", "Overview", "Interac
 if page == "Maintenance Ranking":
     st.title("Maintenance Ranking")
     st.caption(f"Cupertino aerial imagery · {MODEL} · Higher scores mean more visible maintenance concerns. "
-               "Limited visibility can lower scores. Verify the photo before drawing conclusions.")
+               "AI may misidentify pools or damage. Missing evidence can lower scores. Verify each photo.")
     year_col, size_col, action_col = st.columns([1, 1, 2])
     year = year_col.selectbox("Imagery year", list(SERVICES))
     count = size_col.number_input("Batch size", min_value=1, max_value=100, value=5)
