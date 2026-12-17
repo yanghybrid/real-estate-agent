@@ -9,9 +9,10 @@ class ArcGISImageryProvider(BaseProvider):
     Uses the exportImage endpoint to fetch specific bounding boxes.
     """
 
-    def __init__(self, metadata: ProviderMetadata):
+    def __init__(self, metadata: ProviderMetadata, year: Optional[int] = None):
         super().__init__(metadata)
         # We expect base_url to be the ImageServer URL (e.g., .../ImageServer)
+        self.year = year
         self.export_url = f"{self.metadata.base_url}/exportImage"
 
     async def validate_connection(self) -> bool:
@@ -41,6 +42,8 @@ class ArcGISImageryProvider(BaseProvider):
         bbox: (min_x, min_y, max_x, max_y)
         size: (width, height)
         """
+        if self.year is not None and year != self.year:
+            raise ValueError(f"Imagery service is for {self.year}, requested {year}")
         min_x, min_y, max_x, max_y = bbox
         width, height = size
 
@@ -49,8 +52,9 @@ class ArcGISImageryProvider(BaseProvider):
             "size": f"{width},{height}",
             "format": "jpg",
             "f": "image",
-            # In a real implementation, we would use the 'year' to select 
-            # the correct layer/service if available.
+            "bboxSR": 4326,
+            "imageSR": 3857,
+            "adjustAspectRatio": "true",
         }
 
         logger.info(f"Fetching imagery for bbox {bbox} at size {size}")

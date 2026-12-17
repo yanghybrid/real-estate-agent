@@ -223,7 +223,20 @@ class SyncEngine:
         img_providers = registry.get_by_type("imagery")
         if not img_providers:
             raise RuntimeError("No imagery providers registered.")
-        provider = list(img_providers.values())[0]
+        provider = next((p for p in img_providers.values() if getattr(p, "year", None) == year), None)
+        if provider is None:
+            provider = next((p for p in img_providers.values() if getattr(p, "year", None) is None), None)
+        if provider is None:
+            raise ValueError(f"No imagery service configured for {year}")
+        cached = self.db.execute_query("""
+            SELECT i.id, i.image_path, i.checksum FROM property_imagery i
+            JOIN imagery_providers p ON i.provider_id=p.id
+            WHERE i.property_id=? AND i.year=? AND p.base_url=? ORDER BY i.id DESC LIMIT 1
+        """, (property_id, year, provider.metadata.base_url))
+        if cached:
+            path = Path(cached[0]["image_path"])
+            if path.is_file() and hashlib.md5(path.read_bytes()).hexdigest() == cached[0]["checksum"]:
+                return {"success": True, "imagery_id": cached[0]["id"], "path": str(path)}
 
         # 3. Calculate BBox and Fetch
         bbox = ImageUtils.get_buffered_bbox(wkt_geom)
@@ -247,6 +260,10 @@ class SyncEngine:
         checksum = hashlib.md5(image_data).hexdigest()
         
         # Find provider ID
+        self.db.execute_non_query(
+            "INSERT OR IGNORE INTO imagery_providers (name, type, base_url) VALUES (?, ?, ?)",
+            (provider.name, "imagery", provider.metadata.base_url)
+        )
         prov_res = self.db.execute_query("SELECT id FROM imagery_providers WHERE name = ?", (provider.name,))
         provider_id = prov_res[0]["id"] if prov_res else None
 
@@ -286,7 +303,7 @@ class SyncEngine:
         analysis_result = await agent.run(base64_img)
 
         # 3. Persist Analysis Results
-        overall_score = self._calculate_heuristic_score(analysis_result)
+        overall_score = self._calculate_heuristic_score(analysis_result) if analysis_result["observations"] else None
         
         analysis_id = self.db.execute_non_query(
             """
@@ -314,7 +331,7 @@ class SyncEngine:
                     obs.get("category"),
                     obs.get("condition"),
                     obs.get("evidence"),
-                    "visible", # Defaulting for now
+                    "review" if obs["requires_manual_review"] else "visible",
                     obs.get("confidence")
                 )
             )
@@ -334,8 +351,7 @@ class SyncEngine:
                 # 1. Sync Imagery
                 img_res = await self.sync_imagery(property_id, year)
                 if not img_res["success"]:
-                    logger.warning(f"Skipping analysis for {year}: {img_res['reason']}")
-                    continue
+                    raise ValueError(img_res["reason"])
 
                 # 2. Analyze Image
                 analysis_res = await self.analyze_property(img_res["imagery_id"])

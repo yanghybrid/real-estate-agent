@@ -46,7 +46,7 @@ class OllamaClient:
                 logger.error(f"Ollama vision generation failed: {e}")
                 raise
 
-    async def generate_structured_json(self, prompt: str, image_base64: Optional[str] = None) -> Dict[str, Any]:
+    async def generate_structured_json(self, prompt: str, image_base64: Optional[str] = None, *, schema: Optional[dict] = None) -> Dict[str, Any]:
         """Forces the model to output valid JSON."""
         # We append instructions to ensure JSON format
         json_prompt = f"{prompt}\n\nReturn ONLY a valid JSON object."
@@ -55,10 +55,11 @@ class OllamaClient:
             "model": self.model_name,
             "prompt": json_prompt,
             "stream": False,
-            "format": "json"
+            "format": schema or "json"
         }
         if image_base64:
             payload["images"] = [image_base64]
+            payload["options"] = {"temperature": 0, "num_predict": 1200}
         
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from core.database.manager import DatabaseManager
 from core.sync_engine import SyncEngine
+from core.aerial import create_engine, pending, SERVICES
 from core.scheduler import AgentScheduler
 from core.scoring_engine import ScoringEngine
 from core.ollama.client import OllamaClient
@@ -66,30 +67,21 @@ async def run_schools_sync(args):
 async def run_analyze_property(args):
     """Handles 'analyze --property <id>' command."""
     db_path = "data/database/real_estate.db"
-    ollama_url = "http://localhost:11434"
-    ollama_model = "gemma4:26b"
-
-    db_manager = DatabaseManager(db_path)
-    ollama_client = OllamaClient(base_url=ollama_url, model_name=ollama_model)
-    scoring_engine = ScoringEngine(None) 
-    sync_engine = SyncEngine(db_manager, ollama_client, scoring_engine)
-
-    # Parse years from comma-separated string
+    db = DatabaseManager(db_path)
+    engine = create_engine(db)
     years = [int(y.strip()) for y in args.years.split(",")]
+    failed = False
+    for year in years:
+        if year not in SERVICES:
+            raise SystemExit(f"Supported years: {sorted(SERVICES)}")
+        ids = [args.property] if args.property else pending(db, year, args.limit)
+        for pid in ids:
+            result, = await engine.run_full_analysis_pipeline(pid, [year])
+            print(f"Property {pid} | {year} | {result}", flush=True)
+            failed |= result["status"] == "failed"
+    if failed:
+        raise SystemExit(1)
 
-    try:
-        print(f"🚀 Starting full historical analysis pipeline for Property ID {args.property}...")
-        results = await sync_engine.run_full_analysis_pipeline(args.property, years)
-        
-        print("\n--- Analysis Results ---")
-        for res in results:
-            if res["status"] == "success":
-                print(f"✅ Year {res['year']}: Score {res['score']}")
-            else:
-                print(f"❌ Year {res['year']}: Failed ({res['error']})")
-    except Exception as e:
-        logger.error(f"Analysis command failed: {e}")
-        print(f"Error: {e}")
 
 async def run_service():
     """Starts the background agent service."""
@@ -152,8 +144,10 @@ def main():
 
     # Analysis Subcommand (Phase 9 Integration)
     analyze_parser = subparsers.add_parser("analyze", help="Run AI analysis on a property")
-    analyze_parser.add_argument("--property", type=int, required=True, help="Property ID to analyze")
-    analyze_parser.add_argument("--years", type=str, default="2024,2025", help="Comma-separated years (e.g., 2023,2024)")
+    target = analyze_parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--property", type=int, help="Property ID to analyze")
+    target.add_argument("--limit", type=int, help="Maximum pending properties per year")
+    analyze_parser.add_argument("--years", type=str, default="2024", help="Comma-separated years (e.g., 2023,2024)")
 
     # Service Subcommand
     subparsers.add_parser("service", help="Start the background agent service")

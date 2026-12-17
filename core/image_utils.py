@@ -1,4 +1,6 @@
 import base64
+from io import BytesIO
+from PIL import Image
 from typing import Tuple, Optional
 from shapely.geometry import shape, box
 from shapely.wkt import loads as load_wkt
@@ -30,10 +32,14 @@ class ImageUtils:
         """Basic check if the content is a valid image."""
         if not content or len(content) < 100:
             return False
-        # Check for common magic numbers (JPEG/PNG)
-        if content.startswith(b'\xff\xd8') or content.startswith(b'\x89PNG'):
-            return True
-        return False
+        try:
+            with Image.open(BytesIO(content)) as image:
+                if image.format not in ("JPEG", "PNG"):
+                    return False
+                image.load()
+                return True
+        except (OSError, ValueError):
+            return False
 
     @staticmethod
     def image_to_base64(image_path: str) -> str:

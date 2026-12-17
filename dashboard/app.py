@@ -4,8 +4,7 @@ import pandas as pd
 import folium
 from streamlit_folium import st_folium
 from core.database.manager import DatabaseManager
-from core.sync_engine import SyncEngine
-from core.ollama.client import OllamaClient
+from core.aerial import MODEL, SERVICES, create_engine, pending, rankings
 from providers.registry import registry
 from providers.gis_cupertino import CupertinoGISProvider
 from providers.school_provider import SchoolProvider
@@ -20,8 +19,7 @@ st.set_page_config(page_title="Real Estate AI Agent", layout="wide")
 def get_resources():
     db_path = "data/database/real_estate.db"
     db_manager = DatabaseManager(db_path)
-    ollama_client = OllamaClient(base_url="http://localhost:11434", model_name="gemma4:26b")
-    sync_engine = SyncEngine(db_manager, ollama_client=ollama_client)
+    sync_engine = create_engine(db_manager)
     registry.register(CupertinoGISProvider(ProviderMetadata(
         name="CupertinoGIS", provider_type="gis",
         base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer",
@@ -33,10 +31,70 @@ db, engine = get_resources()
 
 # Sidebar Navigation
 st.sidebar.title("🏠 Real Estate AI")
-page = st.sidebar.radio("Navigate", ["Overview", "Interactive Map", "Property Search", "Property Detail", "Scan Management"])
+page = st.sidebar.radio("Navigate", ["Maintenance Ranking", "Overview", "Interactive Map", "Property Search", "Property Detail", "Scan Management"])
 
 # --- OVERVIEW PAGE ---
-if page == "Overview":
+if page == "Maintenance Ranking":
+    st.title("Maintenance Ranking")
+    st.caption(f"Cupertino aerial imagery · {MODEL} · Higher scores mean more visible maintenance concerns. "
+               "Limited visibility can lower scores. Verify the photo before drawing conclusions.")
+    year_col, size_col, action_col = st.columns([1, 1, 2])
+    year = year_col.selectbox("Imagery year", list(SERVICES))
+    count = size_col.number_input("Batch size", min_value=1, max_value=100, value=5)
+    ids = pending(db, year, count)
+    action_col.write("")
+    if action_col.button(f"Analyze next {len(ids)} properties", disabled=not ids, type="primary"):
+        progress = st.progress(0)
+        for index, pid in enumerate(ids):
+            progress.progress(index / len(ids), text=f"Downloading and analyzing property {pid}…")
+            result, = asyncio.run(engine.run_full_analysis_pipeline(pid, [year]))
+            if result["status"] == "failed":
+                st.error(f"Property {pid}: {result['error']}. Batch stopped. Completed results are saved.")
+                break
+            progress.progress((index + 1) / len(ids))
+        else:
+            st.success("Batch complete. Results saved locally.")
+    rows = rankings(db, year)
+    scored = [row for row in rows if row["score"] is not None]
+    metrics = st.columns(3)
+    metrics[0].metric("Ranked", len(scored))
+    metrics[1].metric("Inconclusive", len(rows) - len(scored))
+    metrics[2].metric("Remaining", len(pending(db, year, None)))
+    if not rows:
+        st.info("Choose a batch size and start analysis. Keep this page open while Gemma runs.")
+    else:
+        if scored:
+            table = pd.DataFrame(scored)[["property_id", "apn", "address", "score", "confidence"]]
+            table.index = range(1, len(table) + 1)
+            table.index.name = "Rank"
+            st.dataframe(table, column_config={
+                "score": st.column_config.ProgressColumn("Score / 100", min_value=0, max_value=100, format="%.2f"),
+                "confidence": st.column_config.NumberColumn("Model confidence", format="%.2f"),
+            })
+            st.download_button("Download rankings", table.to_csv(), f"maintenance-{year}.csv")
+        st.subheader("Review evidence")
+        by_id = {row["property_id"]: row for row in rows}
+        selected = st.selectbox("Property", list(by_id),
+                                format_func=lambda pid: f"#{pid} · APN {by_id[pid]['apn']}")
+        row = by_id[selected]
+        photo, details = st.columns(2)
+        if os.path.isfile(row["image_path"]):
+            photo.image(row["image_path"], caption=f"City of Cupertino · {year} · surrounding lots may be visible")
+        else:
+            photo.warning("Photo unavailable. Run the next batch to restore it.")
+        if row["score"] is None:
+            details.warning("Insufficient visible evidence. Manual review required.")
+        else:
+            details.metric("Maintenance score", f"{row['score']:.2f} / 100")
+        for obs in db.execute_query("SELECT * FROM condition_observations WHERE analysis_id=? ORDER BY id",
+                                    (row["analysis_id"],)):
+            details.markdown(f"**{obs['category']} · {obs['condition']}** — {obs['confidence']:.0%} confidence")
+            details.write(obs["evidence_description"])
+            if obs["visibility_status"] == "review":
+                details.caption("Manual review recommended")
+
+elif page == "Overview":
+
     st.title("System Overview")
     
     col1, col2, col3, col4 = st.columns(4)
@@ -74,8 +132,8 @@ elif page == "Interactive Map":
         for p in properties:
             # Determine color based on score (simplified for map performance)
             color = "blue"
-            score_query = db.execute_query("SELECT overall_score FROM ai_analysis_results a JOIN property_imagery i ON a.imagery_id = i.id WHERE i.property_id = ?", (p["id"],))
-            if score_query:
+            score_query = db.execute_query("SELECT overall_score FROM ai_analysis_results a JOIN property_imagery i ON a.imagery_id = i.id WHERE i.property_id = ? ORDER BY i.year DESC, a.id DESC LIMIT 1", (p["id"],))
+            if score_query and score_query[0]["overall_score"] is not None:
                 score = score_query[0]["overall_score"]
                 if score > 60: color = "red"
                 elif score > 30: color = "orange"
@@ -145,13 +203,13 @@ elif page == "Property Detail":
                     FROM ai_analysis_results a 
                     JOIN property_imagery i ON a.imagery_id = i.id 
                     WHERE i.property_id = ? 
-                    ORDER BY a.analyzed_at DESC LIMIT 1
+                    ORDER BY i.year DESC, a.id DESC LIMIT 1
                 """, (prop_id,))
                 
-                if score_res:
+                if score_res and score_res[0]["overall_score"] is not None:
                     s = score_res[0]["overall_score"]
                     c = score_res[0]["confidence"]
-                    st.metric("Maintenance Score", f"{s}/100", delta=f"{c*100:.0f}% Confidence")
+                    st.metric("Latest imagery score", f"{s}/100", delta=f"{c*100:.0f}% Confidence")
                 else:
                     st.warning("No AI analysis available for this property.")
 
@@ -181,9 +239,9 @@ elif page == "Property Detail":
                 SELECT o.* FROM condition_observations o
                 JOIN ai_analysis_results a ON o.analysis_id = a.id
                 JOIN property_imagery i ON a.imagery_id = i.id
-                WHERE i.property_id = ?
+                WHERE i.property_id = ? AND i.id = ? AND a.id = (SELECT MAX(id) FROM ai_analysis_results WHERE imagery_id=i.id)
             """
-            observations = db.execute_query(obs_query, (prop_id,))
+            observations = db.execute_query(obs_query, (prop_id, target_img["id"])) if images else []
             
             if observations:
                 for obs in observations:
