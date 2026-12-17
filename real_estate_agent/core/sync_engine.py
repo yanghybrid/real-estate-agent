@@ -5,7 +5,6 @@ from typing import Any, Dict, List
 import httpx
 from PIL import Image
 from io import BytesIO
-import sqlite3  # Added missing import
 import base64   # Added missing import
 import logging
 
