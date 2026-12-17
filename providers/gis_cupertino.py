@@ -46,7 +46,7 @@ class CupertinoGISProvider(BaseProvider):
         
         parcels = []
         offset = 0
-        record_count = 100  # Page size
+        record_count = min(100, limit)
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             while len(parcels) < limit:

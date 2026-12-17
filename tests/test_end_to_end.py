@@ -36,7 +36,7 @@ async def test_full_system_lifecycle(tmp_path, monkeypatch):
     sync_engine = SyncEngine(db_manager, ollama_client=ollama_client, scoring_engine=scoring_engine)
 
     # Register all providers
-    registry.register(CupertinoGISProvider(ProviderMetadata(name="CupertinoGIS", provider_type="gis", base_url="https://gis.cupertino.org/cupgis/rest/services/Public")))
+    registry.register(CupertinoGISProvider(ProviderMetadata(name="CupertinoGIS", provider_type="gis", base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer")))
     registry.register(SchoolProvider(ProviderMetadata(name="CupertinoSchool", provider_type="school")))
     registry.register(ArcGISImageryProvider(ProviderMetadata(name="ArcGISImg", provider_type="imagery", base_url="https://gis.cupertino.org/cupgis/rest/services/Public/2024Aerial/ImageServer")))
 

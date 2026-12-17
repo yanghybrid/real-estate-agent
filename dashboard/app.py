@@ -1,3 +1,4 @@
+import asyncio
 import streamlit as st
 import pandas as pd
 import folium
@@ -21,6 +22,11 @@ def get_resources():
     db_manager = DatabaseManager(db_path)
     ollama_client = OllamaClient(base_url="http://localhost:11434", model_name="gemma4:26b")
     sync_engine = SyncEngine(db_manager, ollama_client=ollama_client)
+    registry.register(CupertinoGISProvider(ProviderMetadata(
+        name="CupertinoGIS", provider_type="gis",
+        base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer",
+    )))
+    registry.register(SchoolProvider(ProviderMetadata(name="CupertinoSchool", provider_type="school")))
     return db_manager, sync_engine
 
 db, engine = get_resources()
@@ -101,7 +107,7 @@ elif page == "Property Search":
         WHERE p.jurisdiction LIKE ?
     """
     params = (f"%{city_filter}%",)
-    df = pd.DataFrame(db.execute_query(query, params))
+    df = pd.DataFrame([dict(row) for row in db.execute_query(query, params)])
 
     if not df.empty:
         # Apply score filter in pandas for speed
@@ -191,19 +197,26 @@ elif page == "Property Detail":
 elif page == "Scan Management":
     st.title("Scan & Sync Management")
     
+    st.subheader("Recent Scan Jobs")
+    jobs = db.execute_query("SELECT * FROM scan_jobs ORDER BY started_at DESC LIMIT 10")
+    if jobs:
+        st.dataframe([dict(job) for job in jobs])
+    else:
+        st.info("No scan jobs found.")
+
     st.subheader("Manual Data Synchronization")
     col1, col2 = st.columns(2)
     
     with col1:
         if st.button("Sync Properties (Cupertino)"):
             with st.spinner("Fetching GIS data..."):
-                stats = engine.sync_properties("Cupertino", limit=50)
+                stats = asyncio.run(engine.sync_properties("Cupertino", limit=50))
                 st.success(f"Done! Created: {stats['created']}, Skipped: {stats['skipped']}")
 
     with col2:
         if st.button("Sync Schools"):
             with st.spinner("Fetching school data..."):
-                stats = engine.sync_schools("Cupertino", limit=20)
+                stats = asyncio.run(engine.sync_schools("Cupertino", limit=20))
                 st.success(f"Done! Schools: {stats['schools']}")
 
     st.divider()

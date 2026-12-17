@@ -1,3 +1,5 @@
+import geopandas as gpd
+from shapely.geometry import Point
 import asyncio
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
@@ -13,7 +15,7 @@ def test_provider_registration():
     metadata = ProviderMetadata(
         name="CupertinoGIS",
         provider_type="gis",
-        base_url="https://gis.cupertino.org/cupgis/rest/services/Public"
+        base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer"
     )
     provider = CupertinoGISProvider(metadata)
     registry.register(provider)
@@ -45,7 +47,7 @@ def test_mock_provider_logic():
     metadata = ProviderMetadata(
         name="CupertinoGIS", 
         provider_type="gis",
-        base_url="https://gis.cupertino.org/cupgis/rest/services/Public"
+        base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer"
     )
     provider = CupertinoGISProvider(metadata)
     
@@ -97,3 +99,33 @@ def test_mock_provider_logic():
         assert len(parcels) == 2
         assert parcels[0]["apn"] == "123-456-789"
         assert parcels[1]["address"] == "789 Pine St"
+
+
+@pytest.mark.asyncio
+async def test_school_data_provider():
+    from providers.schools import SchoolDataProvider
+
+    registry.clear()
+    metadata = ProviderMetadata(name="SchoolData", provider_type="schools")
+    config = {}
+    school_provider = SchoolDataProvider(metadata, config)
+    registry.register(school_provider)
+
+    # Test connection validation
+    assert await school_provider.validate_connection()
+
+    # Test fetching school boundaries
+    school_boundaries = await school_provider.fetch_school_boundaries()
+    assert len(school_boundaries) > 0
+
+    # Test assigning schools to parcels
+    parcels_gdf = gpd.GeoDataFrame({
+        "parcel_id": [1, 2],
+        "geometry": [
+            Point(0.5, 0.5),
+            Point(2.5, 2.5)
+        ]
+    }, crs="EPSG:4326")
+    result = await school_provider.assign_schools_to_parcels(parcels_gdf)
+    assert "school_name" in result.columns
+    assert result["school_name"].tolist() == ["School A", "School B"]

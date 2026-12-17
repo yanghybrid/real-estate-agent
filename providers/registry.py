@@ -1,10 +1,11 @@
 from typing import Dict, List, Optional, Type
 from providers.base import BaseProvider
+from providers.gis_scraper import GISCraper
 from core.logger import logger
 
 class ProviderRegistry:
     """Singleton registry to manage and retrieve all data providers."""
-    
+
     _instance = None
     _providers: Dict[str, BaseProvider] = {}
 
@@ -17,7 +18,7 @@ class ProviderRegistry:
         """Registers a new provider instance."""
         if provider.name in self._providers:
             logger.warning(f"Provider '{provider.name}' is already registered. Overwriting.")
-        
+
         self._providers[provider.name] = provider
         logger.info(f"Registered provider: {provider.name} [{provider.provider_type}]")
 
@@ -28,7 +29,7 @@ class ProviderRegistry:
     def get_by_type(self, provider_type: str) -> Dict[str, BaseProvider]:
         """Retrieves all providers of a specific type (e.g., 'gis')."""
         return {
-            name: p for name, p in self._providers.items() 
+            name: p for name, p in self._providers.items()
             if p.provider_type == provider_type
         }
 
