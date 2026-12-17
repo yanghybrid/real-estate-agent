@@ -7,6 +7,7 @@ from PIL import Image
 from io import BytesIO
 import base64   # Added missing import
 import logging
+import sqlite3  # Added missing import for IntegrityError handling
 
 from core.database.manager import DatabaseManager
 from core.ollama.client import OllamaClient
