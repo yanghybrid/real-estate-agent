@@ -86,13 +86,13 @@ class CupertinoGISProvider(BaseProvider):
                         # For polygons, we take the first point of the first ring as a proxy for lat/long.
                         lat = None
                         lon = None
-                        if geom:
+                        if isinstance(geom, dict):
                             if "x" in geom and "y" in geom:
                                 lat, lon = geom["y"], geom["x"]
-                            elif "rings" in geom and len(geom["rings"]) > 0:
+                            elif geom.get("rings"):
                                 # It's a polygon; take the first point of the outer ring
                                 first_ring = geom["rings"][0]
-                                if len(first_ring) > 0:
+                                if first_ring and first_ring[0] and len(first_ring[0]) >= 2:
                                     lon, lat = first_ring[0][0], first_ring[0][1]
 
                         parcel = {
