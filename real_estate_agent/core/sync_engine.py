@@ -7,10 +7,15 @@ from PIL import Image
 from io import BytesIO
 import sqlite3  # Added missing import
 import base64   # Added missing import
+import logging
 
 from core.database.manager import DatabaseManager
 from core.ollama.client import OllamaClient
 from core.scoring_engine import ScoringEngine
+
+
+# Logger for the module
+logger = logging.getLogger(__name__)
 
 
 class SyncEngine:
@@ -120,14 +125,12 @@ class SyncEngine:
         geom_wkt = prop[0]["geometry_wkt"]
 
         # 2. Convert WKT to a bounding box for the exportImage request
-        # Simple approach: extract coordinates from POINT or POLYGON.
         try:
             if geom_wkt.startswith("POINT"):
                 coords = geom_wkt.replace("POINT(", "").replace(")", "").split()
                 x, y = float(coords[0]), float(coords[1])
                 bbox = (x - 0.001, y - 0.001, x + 0.001, y + 0.001)
             elif geom_wkt.startswith("POLYGON"):
-                # Grab first coordinate pair inside the polygon
                 inner = geom_wkt.replace("POLYGON((", "").replace("))", "")
                 first_pt = inner.split(",")[0].strip()
                 x, y = map(float, first_pt.split())
