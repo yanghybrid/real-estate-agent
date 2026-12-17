@@ -1,3 +1,4 @@
+import json
 import asyncio
 import hashlib
 from typing import Dict, Any, List, Optional
@@ -9,8 +10,25 @@ from core.image_utils import ImageUtils
 from agents.vision_agent import VisionAgent
 from core.ollama.client import OllamaClient
 from core.scoring_engine import ScoringEngine
-from shapely.geometry import shape
-import json
+from shapely import build_area
+from shapely.geometry import LinearRing, MultiLineString, Point, shape
+
+
+def parcel_wkt(raw):
+    """Convert ArcGIS JSON or GeoJSON to WKT without inventing parcel bounds."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("rings"):
+        # Build nested holes and disjoint shells regardless of ring order.
+        geometry = build_area(MultiLineString([LinearRing(r) for r in raw["rings"]]))
+    elif raw.get("x") is not None and raw.get("y") is not None:
+        geometry = Point(raw["x"], raw["y"])
+    elif isinstance(raw.get("type"), str):
+        geometry = shape(raw)
+    else:
+        return None
+    return geometry.wkt if geometry.is_valid and not geometry.is_empty else None
+
 
 class SyncEngine:
     """
@@ -71,18 +89,22 @@ class SyncEngine:
 
                 if raw_geom:
                     try:
-                        geom_obj = shape(raw_geom)
-                        wkt_geom = geom_obj.wkt
+                        wkt_geom = parcel_wkt(raw_geom)
                     except Exception as e:
                         logger.warning(f"Could not parse geometry for APN {apn}: {e}")
                         wkt_geom = None
 
                     if wkt_geom:
                         existing_parcel = self.db.execute_query(
-                            "SELECT id FROM parcels WHERE property_id = ?", 
+                            "SELECT id, geometry FROM parcels WHERE property_id = ?",
                             (property_id,)
                         )
-                        if not existing_parcel:
+                        if existing_parcel and not existing_parcel[0]["geometry"]:
+                            self.db.execute_non_query(
+                                "UPDATE parcels SET geometry = ? WHERE id = ?",
+                                (wkt_geom, existing_parcel[0]["id"])
+                            )
+                        elif not existing_parcel:
                             self.db.execute_non_query(
                                 "INSERT INTO parcels (property_id, geometry) VALUES (?, ?)",
                                 (property_id, wkt_geom)
@@ -192,7 +214,7 @@ class SyncEngine:
             raise ValueError(f"Property {property_id} not found.")
         
         parcel = self.db.execute_query("SELECT geometry FROM parcels WHERE property_id = ?", (property_id,))
-        if not parcel:
+        if not parcel or not parcel[0]["geometry"]:
             raise ValueError(f"No parcel geometry for property {property_id}.")
         
         wkt_geom = parcel[0]["geometry"]

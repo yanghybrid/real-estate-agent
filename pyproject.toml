@@ -21,6 +21,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [build-system]
@@ -28,11 +29,11 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "pytest-asyncio>=0.24"]
 
 [project.scripts]
 real-estate-agent = "real_estate_agent.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["config", "config.*", "core", "core.*", "providers", "providers.*", "real_estate_agent", "real_estate_agent.*"]
+include = ["agents", "agents.*", "config", "config.*", "core", "core.*", "providers", "providers.*", "real_estate_agent", "real_estate_agent.*"]
 namespaces = true
