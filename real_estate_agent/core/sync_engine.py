@@ -5,6 +5,8 @@ from typing import Any, Dict, List
 import httpx
 from PIL import Image
 from io import BytesIO
+import sqlite3  # Added missing import
+import base64   # Added missing import
 
 from core.database.manager import DatabaseManager
 from core.ollama.client import OllamaClient
@@ -67,7 +69,7 @@ class SyncEngine:
                     (apn, address, wkt_geom),
                 )
                 created += 1
-            except sqlite3.IntegrityError:
+            except sqlite3.IntegrityError:  # Fixed reference to sqlite3
                 # Duplicate APN; skip.
                 continue
 
@@ -97,7 +99,7 @@ class SyncEngine:
                     (name, type_, boundary_wkt),
                 )
                 created += 1
-            except sqlite3.IntegrityError:
+            except sqlite3.IntegrityError:  # Fixed reference to sqlite3
                 continue
 
         return {"schools": created}
@@ -151,7 +153,7 @@ class SyncEngine:
             return {"error": "Imagery not found"}
         img_path = rows[0]["path"]
         with open(img_path, "rb") as fh:
-            b64 = base64.b64encode(fh.read()).decode()
+            b64 = base64.b64encode(fh.read()).decode()  # Fixed reference to base64
 
         prompt = "Analyze the property image and return a JSON with overall_summary and observations."
         llm_resp = await self.ollama.generate_structured_json(prompt)
