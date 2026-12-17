@@ -29,3 +29,8 @@ Modular Python project designed to identify residential properties within specif
 ## Running Tests
 
 Execute the test suite using pytest:
+
+```bash
+python -m pip install -e ".[test]"
+python -m pytest -q
+```

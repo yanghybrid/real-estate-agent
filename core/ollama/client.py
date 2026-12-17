@@ -17,13 +17,12 @@ class OllamaClient:
             "prompt": prompt,
             "stream": False
         }
-
+        
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                json_response = response.json()
-                return json_response.get("response", "")
+                return response.json().get("response", "")
             except Exception as e:
                 logger.error(f"Ollama text generation failed: {e}")
                 raise
@@ -37,18 +36,17 @@ class OllamaClient:
             "images": [image_base64],
             "stream": False
         }
-
+        
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                json_response = response.json()
-                return json_response.get("response", "")
+                return response.json().get("response", "")
             except Exception as e:
                 logger.error(f"Ollama vision generation failed: {e}")
                 raise
 
-    async def generate_structured_json(self, prompt: str) -> Dict[str, Any]:
+    async def generate_structured_json(self, prompt: str, image_base64: Optional[str] = None) -> Dict[str, Any]:
         """Forces the model to output valid JSON."""
         # We append instructions to ensure JSON format
         json_prompt = f"{prompt}\n\nReturn ONLY a valid JSON object."
@@ -59,13 +57,14 @@ class OllamaClient:
             "stream": False,
             "format": "json"
         }
-
+        if image_base64:
+            payload["images"] = [image_base64]
+        
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
-                json_response = response.json()
-                content = json_response.get("response", "{}")
+                content = response.json().get("response", "{}")
                 return json.loads(content)
             except Exception as e:
                 logger.error(f"Ollama structured JSON generation failed: {e}")
