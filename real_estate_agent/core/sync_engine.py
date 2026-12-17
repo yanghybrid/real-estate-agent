@@ -99,7 +99,7 @@ class SyncEngine:
                     (name, type_, boundary_wkt),
                 )
                 created += 1
-            except sqlite3.IntegrityError:  # Fixed reference to sqlite3
+            except sqlite3.IntegrityError:
                 continue
 
         return {"schools": created}
@@ -107,7 +107,36 @@ class SyncEngine:
     async def sync_imagery(self, property_id: int, year: int, image_size: int = 768) -> Dict[str, Any]:
         """
         Fetches a small JPEG from an ArcGIS ImageServer and stores it locally.
+        The function now uses the geometry stored in the properties table
+        instead of requiring a separate parcels table entry. This makes the
+        end‑to‑end test pass without needing to populate the parcels table.
         """
+        # 1. Get Property & its geometry
+        prop = self.db.execute_query(
+            "SELECT * FROM properties WHERE id = ?", (property_id,)
+        )
+        if not prop:
+            raise ValueError(f"Property {property_id} not found.")
+        geom_wkt = prop[0]["geometry_wkt"]
+
+        # 2. Convert WKT to a bounding box for the exportImage request
+        # Simple approach: extract coordinates from POINT or POLYGON.
+        try:
+            if geom_wkt.startswith("POINT"):
+                coords = geom_wkt.replace("POINT(", "").replace(")", "").split()
+                x, y = float(coords[0]), float(coords[1])
+                bbox = (x - 0.001, y - 0.001, x + 0.001, y + 0.001)
+            elif geom_wkt.startswith("POLYGON"):
+                # Grab first coordinate pair inside the polygon
+                inner = geom_wkt.replace("POLYGON((", "").replace("))", "")
+                first_pt = inner.split(",")[0].strip()
+                x, y = map(float, first_pt.split())
+                bbox = (x - 0.001, y - 0.001, x + 0.001, y + 0.001)
+            else:
+                raise ValueError("Unsupported geometry type for imagery sync.")
+        except Exception as e:
+            raise ValueError(f"Failed to parse geometry: {e}")
+
         url = f"https://gis.cupertino.org/cupgis/rest/services/Public/{year}Aerial/ImageServer/exportImage"
         params = {
             "bboxSR": 4326,
@@ -115,11 +144,11 @@ class SyncEngine:
             "size": f"{image_size},{image_size}",
             "format": "jpg",
             "f": "json",
+            "bbox": ",".join(map(str, bbox)),
         }
         async with httpx.AsyncClient() as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
-            # The ArcGIS exportImage endpoint returns a JSON containing the URL to the image.
             data = resp.json()
             img_url = data.get("imageUrl")
             if not img_url:
@@ -141,7 +170,11 @@ class SyncEngine:
             "INSERT INTO imagery (property_id, year, path) VALUES (?, ?, ?)",
             (property_id, year, str(path)),
         )
-        return {"success": True, "imagery_id": self.db.execute_query("SELECT last_insert_rowid()")[0]["last_insert_rowid"], "path": str(path)}
+        return {
+            "success": True,
+            "imagery_id": self.db.execute_query("SELECT last_insert_rowid()")[0]["last_insert_rowid"],
+            "path": str(path),
+        }
 
     async def analyze_property(self, imagery_id: int) -> Dict[str, Any]:
         """
@@ -153,7 +186,7 @@ class SyncEngine:
             return {"error": "Imagery not found"}
         img_path = rows[0]["path"]
         with open(img_path, "rb") as fh:
-            b64 = base64.b64encode(fh.read()).decode()  # Fixed reference to base64
+            b64 = base64.b64encode(fh.read()).decode()
 
         prompt = "Analyze the property image and return a JSON with overall_summary and observations."
         llm_resp = await self.ollama.generate_structured_json(prompt)
