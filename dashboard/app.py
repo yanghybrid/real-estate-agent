@@ -1,3 +1,4 @@
+import httpx
 import asyncio
 import streamlit as st
 import pandas as pd
@@ -33,6 +34,54 @@ db, engine = get_resources()
 st.sidebar.title("🏠 Real Estate AI")
 page = st.sidebar.radio("Navigate", ["Maintenance Ranking", "Overview", "Interactive Map", "Property Search", "Property Detail", "Scan Management"])
 
+from core.addresses import candidates, enrich, links, refresh
+
+if st.sidebar.button("Refresh Cupertino addresses"):
+    try:
+        with st.spinner("Matching official address points by APN…"):
+            st.sidebar.success(str(refresh(db)))
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        st.sidebar.error(f"Address lookup failed. Existing matches kept. {exc}")
+
+lookup = candidates(db)
+
+
+def address_filters(rows):
+    left, right = st.columns([2, 1])
+    street = left.text_input("Street name", placeholder="e.g. Wheaton").strip()
+    match = right.selectbox("Address match", ["All", "Unique", "Multiple", "Unmatched", "Not checked"])
+    return enrich(rows, lookup, street, match)
+
+
+def address_panel(pid):
+    choices = lookup.get(pid, [])
+    if not choices:
+        st.info("No official address match. Use Refresh Cupertino addresses in the sidebar.")
+        return
+    if len(choices) > 1:
+        st.warning("Multiple addresses for this APN. Verify the correct address before use.")
+    for choice in choices:
+        urls = links(choice)
+        st.link_button(choice["address"], urls.pop("Maps"))
+        cols = st.columns(len(urls))
+        for col, (label, url) in zip(cols, urls.items()):
+            col.link_button(label, url)
+
+
+def show_table(rows, filename):
+    frame = pd.DataFrame(rows).drop(columns=["image_path", "analysis_id"], errors="ignore")
+    cols = ["property_id", "apn", "address", "match", "score", "year", "Maps", "Street View", "Zillow", "Redfin"]
+    frame = frame.reindex(columns=[c for c in cols if c in frame] + [c for c in frame if c not in cols])
+    frame.index = range(1, len(frame) + 1)
+    frame.index.name = "Rank"
+    st.caption(f"{len(frame)} parcels · Multiple addresses require review. Zillow and Redfin use site-specific Google searches.")
+    st.dataframe(frame, column_config={
+        **{c: st.column_config.LinkColumn(c, display_text=c) for c in ("Maps", "Street View", "Zillow", "Redfin")},
+        "score": st.column_config.NumberColumn("Score / 100", format="%.2f"),
+    })
+    st.download_button("Download CSV", frame.to_csv().encode("utf-8-sig"), filename, "text/csv")
+
+
 # --- OVERVIEW PAGE ---
 if page == "Maintenance Ranking":
     st.title("Maintenance Ranking")
@@ -54,29 +103,23 @@ if page == "Maintenance Ranking":
             progress.progress((index + 1) / len(ids))
         else:
             st.success("Batch complete. Results saved locally.")
-    rows = rankings(db, year)
+    rows = address_filters(rankings(db, year))
     scored = [row for row in rows if row["score"] is not None]
     metrics = st.columns(3)
     metrics[0].metric("Ranked", len(scored))
     metrics[1].metric("Inconclusive", len(rows) - len(scored))
     metrics[2].metric("Remaining", len(pending(db, year, None)))
     if not rows:
-        st.info("Choose a batch size and start analysis. Keep this page open while Gemma runs.")
+        st.info("No results. Check the filters or run a batch for this year.")
     else:
         if scored:
-            table = pd.DataFrame(scored)[["property_id", "apn", "address", "score", "confidence"]]
-            table.index = range(1, len(table) + 1)
-            table.index.name = "Rank"
-            st.dataframe(table, column_config={
-                "score": st.column_config.ProgressColumn("Score / 100", min_value=0, max_value=100, format="%.2f"),
-                "confidence": st.column_config.NumberColumn("Model confidence", format="%.2f"),
-            })
-            st.download_button("Download rankings", table.to_csv(), f"maintenance-{year}.csv")
+            show_table(scored, f"maintenance-{year}.csv")
         st.subheader("Review evidence")
         by_id = {row["property_id"]: row for row in rows}
         selected = st.selectbox("Property", list(by_id),
                                 format_func=lambda pid: f"#{pid} · APN {by_id[pid]['apn']}")
         row = by_id[selected]
+        address_panel(selected)
         photo, details = st.columns(2)
         if os.path.isfile(row["image_path"]):
             photo.image(row["image_path"], caption=f"City of Cupertino · {year} · surrounding lots may be visible")
@@ -158,21 +201,20 @@ elif page == "Property Search":
         min_score = st.slider("Min Maintenance Score", 0, 100, 0)
 
     query = """
-        SELECT p.id, p.address, p.apn, p.jurisdiction, a.overall_score 
+        SELECT p.id AS property_id, p.address, p.apn, a.overall_score AS score, i.year
         FROM properties p
-        LEFT JOIN property_imagery i ON p.id = i.property_id
-        LEFT JOIN ai_analysis_results a ON i.id = a.imagery_id
-        WHERE p.jurisdiction LIKE ?
+        LEFT JOIN ai_analysis_results a ON a.id=(
+            SELECT r.id FROM property_imagery im JOIN ai_analysis_results r ON im.id=r.imagery_id
+            WHERE im.property_id=p.id ORDER BY im.year DESC, r.id DESC LIMIT 1)
+        LEFT JOIN property_imagery i ON i.id=a.imagery_id
+        WHERE p.jurisdiction LIKE ? ORDER BY score DESC, p.id
     """
-    params = (f"%{city_filter}%",)
-    df = pd.DataFrame([dict(row) for row in db.execute_query(query, params)])
-
-    if not df.empty:
-        # Apply score filter in pandas for speed
-        if min_score > 0:
-            df = df[df['overall_score'].fillna(0) >= min_score]
-        
-        st.dataframe(df, use_container_width=True)
+    rows = address_filters(db.execute_query(query, (f"%{city_filter}%",)))
+    rows = [r for r in rows if (r["score"] or 0) >= min_score]
+    if rows:
+        show_table(rows, "properties.csv")
+        selected = st.selectbox("Review property ID", [r["property_id"] for r in rows])
+        address_panel(selected)
     else:
         st.info("No properties match your criteria.")
 
@@ -191,7 +233,7 @@ elif page == "Property Detail":
             col1, col2 = st.columns([1, 2])
             
             with col1:
-                st.write(f"**Address:** {p['address']}")
+                address_panel(prop_id)
                 st.write(f"**APN:** {p['apn']}")
                 st.write(f"**Jurisdiction:** {p['jurisdiction']}")
                 st.write(f"**Coordinates:** {p['latitude']}, {p['longitude']}")
