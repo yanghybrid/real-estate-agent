@@ -27,8 +27,7 @@ class JsonFormatter(logging.Formatter):
             exc_type, exc_value, _ = record.exc_info
             # Simplify exception representation to match test expectations
             log_record["exc_info"] = f"{exc_type.__name__}: {exc_value}"
-        json_str = json.dumps(log_record)
-        return json_str
+        return json.dumps(log_record)
 
 def _configure_root_logger() -> None:
     """
@@ -36,7 +35,7 @@ def _configure_root_logger() -> None:
     This function is idempotent and safe to call multiple times.
     """
     root = logging.getLogger()
-    # Add our handler only if it hasn't been added yet
+    # Ensure we do not remove handlers added by pytest (caplog)
     has_json_handler = any(
         isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter)
         for h in root.handlers

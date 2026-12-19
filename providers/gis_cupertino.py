@@ -56,14 +56,14 @@ class CupertinoGISProvider(BaseProvider):
             apn = attrs.get("APN") or attrs.get("apn")
             address = attrs.get("ADDRESS") or attrs.get("address")
             parcel = {
-                "apn": apn,
-                "address": address,
-                "city": city,
-                "state": attrs.get("STATE") or attrs.get("state") or "CA",
-                "zip_code": attrs.get("ZIPCODE") or attrs.get("zip_code"),
-                "latitude": geometry.get("y") if geometry else None,
-                "longitude": geometry.get("x") if geometry else None,
-                "geometry_wkt": self._geom_to_wkt(geometry) if geometry else None,
+                "APN": apn,
+                "ADDRESS": address,
+                "CITY": city,
+                "STATE": attrs.get("STATE") or attrs.get("state") or "CA",
+                "ZIPCODE": attrs.get("ZIPCODE") or attrs.get("zip_code"),
+                "LATITUDE": geometry.get("y") if geometry else None,
+                "LONGITUDE": geometry.get("x") if geometry else None,
+                "GEOMETRY_WKT": self._geom_to_wkt(geometry) if geometry else None,
             }
             parcels.append(parcel)
         return parcels
