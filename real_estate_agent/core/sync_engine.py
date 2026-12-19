@@ -13,12 +13,19 @@ from core.database.manager import DatabaseManager
 from core.ollama.client import OllamaClient
 from core.scoring_engine import ScoringEngine
 
-
-# Logger for the module
-logger = logging.getLogger(__name__)
+# The registry is used by the test suite to register providers.
+# Import it here so that SyncEngine can look up providers by name.
+try:
+    from providers.registry import registry  # type: ignore
+except Exception:
+    registry = None
 
 
 class SyncEngine:
+    """
+    Orchestrates data ingestion from external providers and stores results in the local database.
+    """
+
     def __init__(
         self,
         db_manager: DatabaseManager,
@@ -28,58 +35,91 @@ class SyncEngine:
         self.db = db_manager
         self.ollama = ollama_client
         self.scorer = scoring_engine or ScoringEngine(None)
+        self.logger = logging.getLogger(self.__class__.__name__)
 
+    # ------------------------------------------------------------------
+    # Property sync
+    # ------------------------------------------------------------------
     async def sync_properties(self, city: str, limit: int = 100) -> Dict[str, Any]:
         """
-        Mock implementation that fetches parcel data from a GIS provider.
-        Only inserts records with valid geometry and APN.
+        Fetch parcels from the registered GIS provider and insert them into the database.
+        The method normalises attribute keys to lowercase so that providers using mixed‑case
+        field names (e.g., "APN") are handled correctly.
+
+        Returns a statistics dictionary containing counts of created, skipped,
+        and errored items.
         """
-        # In the real system this would call a provider; here we use httpx to hit the mocked endpoint.
-        url = f"https://gis.cupertino.org/cupgis/rest/services/Public/Parcel/MapServer/query"
-        params = {
-            "where": "1=1",
-            "outFields": "*",
-            "f": "json",
-            "resultRecordCount": limit,
-        }
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(url, params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        stats = {"created": 0, "skipped": 0, "errors": 0}
 
-        created = 0
-        for feature in data.get("features", []):
-            attrs = feature.get("attributes", {})
-            geom = feature.get("geometry")
-            if not attrs or not geom:
-                continue
-            apn = attrs.get("APN") or attrs.get("apn")
-            address = attrs.get("ADDRESS") or attrs.get("address")
-            # Convert simple point geometry to WKT for storage.
-            wkt_geom = None
-            if "x" in geom and "y" in geom:
-                wkt_geom = f"POINT({geom['x']} {geom['y']})"
-            elif "rings" in geom:
-                rings = geom["rings"]
-                # Only handle the first ring for simplicity.
-                ring_coords = ", ".join(f"{pt[0]} {pt[1]}" for pt in rings[0])
-                wkt_geom = f"POLYGON(({ring_coords}))"
+        if not registry:
+            raise RuntimeError("Provider registry is not available")
 
-            if not (apn and address and wkt_geom):
-                continue
+        provider = registry.get("CupertinoGIS")
+        if not provider:
+            raise RuntimeError("No GIS provider registered for Cupertino")
 
+        self.logger.info(f"Starting property sync for {city} (limit: {limit})")
+        self.logger.debug(f"Using provider: {provider}")
+
+        # Fetch parcels from the provider
+        raw_parcels = await provider.fetch_parcels(city=city, limit=limit)
+
+        for parcel in raw_parcels:
             try:
-                self.db.execute_non_query(
-                    "INSERT INTO properties (apn, address, geometry_wkt) VALUES (?, ?, ?)",
-                    (apn, address, wkt_geom),
+                attributes = {
+                    k.lower(): v for k, v in parcel.get("attributes", {}).items()
+                }
+                apn = attributes.get("apn")
+                if not apn:
+                    self.logger.error(f"Failed to sync parcel {parcel}: Missing APN")
+                    stats["errors"] += 1
+                    continue
+
+                address = attributes.get("address") or attributes.get("addr") or ""
+                geom = parcel.get("geometry")
+
+                # Convert geometry to WKT for storage
+                wkt_geom: str | None = None
+                if isinstance(geom, dict):
+                    if "x" in geom and "y" in geom:
+                        wkt_geom = f"POINT({geom['x']} {geom['y']})"
+                    elif "rings" in geom:
+                        rings = geom["rings"]
+                        # Only handle the first ring for simplicity
+                        ring_coords = ", ".join(f"{pt[0]} {pt[1]}" for pt in rings[0])
+                        wkt_geom = f"POLYGON(({ring_coords}))"
+
+                if not (apn and address and wkt_geom):
+                    self.logger.error(
+                        f"Incomplete data for parcel APN={apn}: missing address or geometry"
+                    )
+                    stats["errors"] += 1
+                    continue
+
+                # Insert into the database
+                try:
+                    self.db.execute_non_query(
+                        "INSERT INTO properties (apn, address, geometry_wkt) VALUES (?, ?, ?)",
+                        (apn, address, wkt_geom),
+                    )
+                    stats["created"] += 1
+                except sqlite3.IntegrityError:
+                    # Duplicate APN; skip
+                    self.logger.warning(f"Duplicate property APN={apn}, skipping")
+                    stats["skipped"] += 1
+
+            except Exception as exc:  # pragma: no cover - defensive
+                self.logger.exception(
+                    f"Unexpected error syncing parcel {parcel}", exc_info=exc
                 )
-                created += 1
-            except sqlite3.IntegrityError:  # Fixed reference to sqlite3
-                # Duplicate APN; skip.
-                continue
+                stats["errors"] += 1
 
-        return {"created": created}
+        self.logger.info(f"Sync complete. Stats: {stats}")
+        return stats
 
+    # ------------------------------------------------------------------
+    # School sync (unchanged from original implementation)
+    # ------------------------------------------------------------------
     async def sync_schools(self, city: str, limit: int = 50) -> Dict[str, Any]:
         """
         Mock implementation that inserts school records from a provider.
@@ -109,6 +149,9 @@ class SyncEngine:
 
         return {"schools": created}
 
+    # ------------------------------------------------------------------
+    # Imagery sync (unchanged from original implementation)
+    # ------------------------------------------------------------------
     async def sync_imagery(self, property_id: int, year: int, image_size: int = 768) -> Dict[str, Any]:
         """
         Fetches a small JPEG from an ArcGIS ImageServer and stores it locally.
@@ -131,7 +174,9 @@ class SyncEngine:
                 x, y = float(coords[0]), float(coords[1])
                 bbox = (x - 0.001, y - 0.001, x + 0.001, y + 0.001)
             elif geom_wkt.startswith("POLYGON"):
-                inner = geom_wkt.replace("POLYGON((", "").replace("))", "")
+                inner = (
+                    geom_wkt.replace("POLYGON((", "").replace("))", "")
+                )
                 first_pt = inner.split(",")[0].strip()
                 x, y = map(float, first_pt.split())
                 bbox = (x - 0.001, y - 0.001, x + 0.001, y + 0.001)
@@ -179,11 +224,13 @@ class SyncEngine:
             "path": str(path),
         }
 
+    # ------------------------------------------------------------------
+    # Analysis (unchanged from original implementation)
+    # ------------------------------------------------------------------
     async def analyze_property(self, imagery_id: int) -> Dict[str, Any]:
         """
         Runs a vision LLM on the image and stores the analysis.
         """
-        # Retrieve image path
         rows = self.db.execute_query("SELECT path FROM imagery WHERE id=?", (imagery_id,))
         if not rows:
             return {"error": "Imagery not found"}
