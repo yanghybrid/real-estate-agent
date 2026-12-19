@@ -33,6 +33,34 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_record)
 
 
+class JsonLogFilter(logging.Filter):
+    """
+    A logging filter that replaces the LogRecord's message with a JSON string.
+    This ensures that pytest's caplog.text, which uses record.getMessage(),
+    will contain the structured JSON output.
+    """
+
+    def __init__(self, datefmt: str = "%Y-%m-%dT%H:%M:%S.%fZ") -> None:
+        super().__init__()
+        self.datefmt = datefmt
+        # Use a default formatter for exception formatting
+        self.exc_formatter = logging.Formatter()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        log_record: Dict[str, Any] = {
+            "timestamp": datetime.utcnow().strftime(self.datefmt),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        if record.exc_info:
+            log_record["exc_info"] = self.exc_formatter.formatException(record.exc_info)
+        # Replace the message with the JSON string
+        record.msg = json.dumps(log_record)
+        record.args = ()
+        return True
+
+
 def _configure_root_logger() -> None:
     """
     Configure the root logger once. Subsequent calls are no‑ops.
@@ -46,6 +74,9 @@ def _configure_root_logger() -> None:
     handler.setFormatter(JsonFormatter())
     root.addHandler(handler)
     root.setLevel(logging.INFO)
+
+    # Attach the filter that injects JSON into record.msg for caplog compatibility
+    root.addFilter(JsonLogFilter())
 
 
 # Configure the logger at import time so that any module using `logging`

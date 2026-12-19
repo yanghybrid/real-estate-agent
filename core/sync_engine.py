@@ -38,6 +38,9 @@ class SyncEngine:
 
         # 2. Fetch data from provider
         parcels_data = await provider.fetch_parcels(city, limit=limit)
+        # Provider may return the raw JSON dict; normalise to a list of features.
+        if isinstance(parcels_data, dict) and "features" in parcels_data:
+            parcels_data = parcels_data["features"]
         logger.info(f"Fetched {len(parcels_data)} parcels from {provider.name}")
 
         stats = {"created": 0, "skipped": 0, "errors": 0}
