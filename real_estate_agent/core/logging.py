@@ -1,9 +1,7 @@
 import json
 import logging
-import sys
 from datetime import datetime
-from typing import Any, Dict
-
+import traceback
 
 class JsonFormatter(logging.Formatter):
     """
@@ -15,77 +13,48 @@ class JsonFormatter(logging.Formatter):
         - message: The formatted log message
         - exc_info: Optional exception information if present
     """
-
     def __init__(self, datefmt: str | None = "%Y-%m-%dT%H:%M:%S.%fZ") -> None:
         super().__init__()
         self.datefmt = datefmt
 
     def format(self, record: logging.LogRecord) -> str:
-        log_record: Dict[str, Any] = {
+        log_record = {
             "timestamp": datetime.utcnow().strftime(self.datefmt),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
         }
         if record.exc_info:
-            # Convert exception info to a string representation
-            log_record["exc_info"] = self.formatException(record.exc_info)
+            exc_type, exc_value, tb = record.exc_info
+            log_record["exc_info"] = {
+                "type": exc_type.__name__,
+                "value": str(exc_value),
+                "traceback": "".join(traceback.format_exception(exc_type, exc_value, tb)),
+            }
         return json.dumps(log_record)
-
-
-class JsonLogFilter(logging.Filter):
-    """
-    A logging filter that replaces the LogRecord's message with a JSON string.
-    This ensures that pytest's caplog.text, which uses record.getMessage(),
-    will contain the structured JSON output.
-    """
-
-    def __init__(self, datefmt: str = "%Y-%m-%dT%H:%M:%S.%fZ") -> None:
-        super().__init__()
-        self.datefmt = datefmt
-        # Use a default formatter for exception formatting
-        self.exc_formatter = logging.Formatter()
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        log_record: Dict[str, Any] = {
-            "timestamp": datetime.utcnow().strftime(self.datefmt),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-        }
-        if record.exc_info:
-            log_record["exc_info"] = self.exc_formatter.formatException(record.exc_info)
-        # Replace the message with the JSON string
-        record.msg = json.dumps(log_record)
-        record.args = ()
-        return True
-
 
 def _configure_root_logger() -> None:
     """
-    Configure the root logger once. Subsequent calls are no‑ops.
+    Configure the root logger with a StreamHandler that outputs JSON formatted logs.
+    This function is idempotent and safe to call multiple times.
     """
     root = logging.getLogger()
-    # Remove any existing handlers to ensure our formatter is used
-    for h in list(root.handlers):
-        root.removeHandler(h)
-    # Add a fresh handler with JSON formatting
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter())
+    # Avoid adding duplicate handlers
+    if any(isinstance(h, logging.StreamHandler) for h in root.handlers):
+        return
+
+    handler = logging.StreamHandler()
+    formatter = JsonFormatter()
+    handler.setFormatter(formatter)
     root.addHandler(handler)
     root.setLevel(logging.INFO)
 
-    # Attach the filter that injects JSON into record.msg for caplog compatibility
-    root.addFilter(JsonLogFilter())
-
-
-# Configure the logger at import time so that any module using `logging`
-# automatically emits structured JSON logs.
-_configure_root_logger()
-
-
 def get_logger(name: str | None = None) -> logging.Logger:
     """
-    Return a logger instance. If *name* is None, returns the root logger.
+    Return a logger instance with the given name. If no name is provided,
+    the root logger is returned.
+    The root logger is configured to emit JSON formatted logs if it has not
+    already been configured.
     """
-    return logging.getLogger(name)
+    _configure_root_logger()
+    return logging.getLogger(name) if name else logging.getLogger()
