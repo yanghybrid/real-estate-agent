@@ -43,8 +43,7 @@ class SyncEngine:
     async def sync_properties(self, city: str, limit: int = 100) -> Dict[str, Any]:
         """
         Fetch parcels from the registered GIS provider and insert them into the database.
-        The method normalises attribute keys to lowercase so that providers using mixed‑case
-        field names (e.g., "APN") are handled correctly.
+        The method normalises attribute keys to lowercase so that providers using mixed‑case field names (e.g., "APN") are handled correctly.
 
         Returns a statistics dictionary containing counts of created, skipped,
         and errored items.
@@ -66,16 +65,25 @@ class SyncEngine:
 
         for parcel in raw_parcels:
             try:
-                attributes = {
-                    k.lower(): v for k, v in parcel.get("attributes", {}).items()
-                }
+                if not isinstance(parcel, dict):
+                    self.logger.error(f"Failed to sync parcel {parcel}: Invalid format")
+                    stats["errors"] += 1
+                    continue
+
+                # Extract attributes either from nested 'attributes' key or directly
+                attributes: Dict[str, Any] = {}
+                if "attributes" in parcel and isinstance(parcel["attributes"], dict):
+                    attributes.update({k.lower(): v for k, v in parcel["attributes"].items()})
+                else:
+                    attributes.update({k.lower(): v for k, v in parcel.items()})
+
                 apn = attributes.get("apn")
                 if not apn:
                     self.logger.error(f"Failed to sync parcel {parcel}: Missing APN")
                     stats["errors"] += 1
                     continue
 
-                address = attributes.get("address") or attributes.get("addr") or ""
+                address = attributes.get("address") or ""
                 geom = parcel.get("geometry")
 
                 # Convert geometry to WKT for storage
