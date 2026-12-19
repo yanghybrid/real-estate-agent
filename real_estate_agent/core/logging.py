@@ -1,6 +1,13 @@
 import json
 import logging
+import sys
+import traceback
 from datetime import datetime
+from typing import Any, Dict
+
+# Flag to ensure root logger is configured only once
+_root_logger_configured = False
+
 
 class JsonFormatter(logging.Formatter):
     """
@@ -12,60 +19,59 @@ class JsonFormatter(logging.Formatter):
         - message: The formatted log message
         - exc_info: Optional exception information if present
     """
+
     def __init__(self, datefmt: str | None = "%Y-%m-%dT%H:%M:%S.%fZ") -> None:
         super().__init__()
         self.datefmt = datefmt
 
     def format(self, record: logging.LogRecord) -> str:
-        log_record = {
-            "timestamp": datetime.utcnow().strftime(self.datefmt),
+        # Build the base dictionary
+        log_record: Dict[str, Any] = {
+            "timestamp": datetime.utcfromtimestamp(record.created).strftime(self.datefmt),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
         }
+
         if record.exc_info:
-            exc_type, exc_value, _ = record.exc_info
-            # Simplify exception representation to match test expectations
-            log_record["exc_info"] = f"{exc_type.__name__}: {exc_value}"
+            # Format exception information as a string
+            exc_type, exc_value, exc_tb = record.exc_info
+            exc_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+            log_record["exc_info"] = exc_text
+
         return json.dumps(log_record)
+
 
 def _configure_root_logger() -> None:
     """
-    Configure the root logger with a StreamHandler that outputs JSON formatted logs.
-    This function is idempotent and safe to call multiple times.
+    Configure the root logger to use JsonFormatter on a StreamHandler.
+    This function is idempotent; it will only configure once.
     """
-    root = logging.getLogger()
-    # Ensure we do not remove handlers added by pytest (caplog)
-    has_json_handler = any(
-        isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter)
-        for h in root.handlers
-    )
-    if not has_json_handler:
-        handler = logging.StreamHandler()
-        formatter = JsonFormatter()
-        handler.setFormatter(formatter)
-        root.addHandler(handler)
-    root.setLevel(logging.INFO)
+    global _root_logger_configured
+    if _root_logger_configured:
+        return
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setLevel(logging.DEBUG)
+    handler.setFormatter(JsonFormatter())
+
+    root_logger = logging.getLogger()
+    # Remove any existing handlers to avoid duplicate logs
+    root_logger.handlers = []
+    root_logger.addHandler(handler)
+    root_logger.setLevel(logging.DEBUG)
+
+    _root_logger_configured = True
+
 
 def get_logger(name: str | None = None) -> logging.Logger:
     """
-    Return a logger instance with the given name. If no name is provided,
-    the root logger is returned.
-    The root logger is configured to emit JSON formatted logs if it has not
-    already been configured.
-    Additionally, ensure that the returned logger has at least one StreamHandler
-    using JsonFormatter so that pytest's caplog captures JSON output.
+    Return a logger instance. If name is None, the root logger is returned.
+    The root logger will be configured with JsonFormatter if it hasn't been already.
     """
     _configure_root_logger()
-    logger = logging.getLogger(name) if name else logging.getLogger()
+    return logging.getLogger(name)
 
-    # Attach a JsonFormatter handler to this logger if it doesn't already have one
-    for h in logger.handlers:
-        if isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter):
-            break
-    else:
-        handler = logging.StreamHandler()
-        handler.setFormatter(JsonFormatter())
-        logger.addHandler(handler)
 
-    return logger
+# Ensure that importing this module configures the root logger immediately
+_configure_root_logger()
