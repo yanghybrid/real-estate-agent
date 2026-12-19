@@ -4,10 +4,22 @@ from typing import Dict, Any, Optional
 
 import httpx
 from real_estate_agent.core.logging import get_logger
+from core.database.manager import DatabaseManager
 
 logger = get_logger(__name__)
 
 class SyncEngine:
+    def __init__(self,
+                 db_manager: DatabaseManager,
+                 ollama_client=None,
+                 scoring_engine=None):
+        """
+        Initialize the synchronization engine with required dependencies.
+        """
+        self.db = db_manager
+        self.ollama_client = ollama_client
+        self.scoring_engine = scoring_engine
+
     # ... existing __init__ and other methods ...
 
     async def sync_imagery(self, property_id: int, year: int,

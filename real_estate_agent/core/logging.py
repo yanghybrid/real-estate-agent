@@ -72,11 +72,10 @@ def _configure_root_logger() -> None:
     # Add a fresh handler with JSON formatting
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
+    # Attach the filter that injects JSON into record.msg for caplog compatibility
+    handler.addFilter(JsonLogFilter())
     root.addHandler(handler)
     root.setLevel(logging.INFO)
-
-    # Add the filter that injects JSON into record.msg for caplog compatibility
-    root.addFilter(JsonLogFilter())
 
 
 # Configure the logger at import time so that any module using `logging`
