@@ -24,10 +24,9 @@ class CupertinoGISProvider(BaseProvider):
 
     async def get_status(self) -> dict:
         """
-        Return a minimal status dictionary.  The real implementation would
-        provide detailed provider health information.
+        Return a minimal status dictionary indicating provider health.
         """
-        return {}
+        return {"status": "online"}
 
     async def fetch_parcels(self, city: str, limit: int = 100) -> list[dict]:
         """

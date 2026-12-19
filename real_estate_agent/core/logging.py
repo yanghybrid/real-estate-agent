@@ -1,7 +1,6 @@
 import json
 import logging
 from datetime import datetime
-import traceback
 
 class JsonFormatter(logging.Formatter):
     """
@@ -25,7 +24,7 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
         if record.exc_info:
-            exc_type, exc_value, tb = record.exc_info
+            exc_type, exc_value, _ = record.exc_info
             # Simplify exception representation to match test expectations
             log_record["exc_info"] = f"{exc_type.__name__}: {exc_value}"
         json_str = json.dumps(log_record)
@@ -39,14 +38,16 @@ def _configure_root_logger() -> None:
     This function is idempotent and safe to call multiple times.
     """
     root = logging.getLogger()
-    # Avoid adding duplicate handlers
-    if any(isinstance(h, logging.StreamHandler) for h in root.handlers):
-        return
-
-    handler = logging.StreamHandler()
-    formatter = JsonFormatter()
-    handler.setFormatter(formatter)
-    root.addHandler(handler)
+    # Add our handler only if it hasn't been added yet
+    has_json_handler = any(
+        isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter)
+        for h in root.handlers
+    )
+    if not has_json_handler:
+        handler = logging.StreamHandler()
+        formatter = JsonFormatter()
+        handler.setFormatter(formatter)
+        root.addHandler(handler)
     root.setLevel(logging.INFO)
 
 def get_logger(name: str | None = None) -> logging.Logger:
