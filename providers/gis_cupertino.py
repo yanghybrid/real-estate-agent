@@ -25,8 +25,9 @@ class CupertinoGISProvider(BaseProvider):
     async def get_status(self) -> dict:
         """
         Return a minimal status dictionary indicating provider health.
+        Includes the provider name for identification.
         """
-        return {"status": "online"}
+        return {"status": "online", "provider": self.metadata.name}
 
     async def fetch_parcels(self, city: str, limit: int = 100) -> list[dict]:
         """
@@ -65,6 +66,12 @@ class CupertinoGISProvider(BaseProvider):
             }
             parcels.append(parcel)
         return parcels
+
+    async def get_parcels(self, city: str, limit: int = 100) -> list[dict]:
+        """
+        Alias for fetch_parcels to satisfy sync engine expectations.
+        """
+        return await self.fetch_parcels(city, limit)
 
     def _geom_to_wkt(self, geom: dict | None) -> str | None:
         """

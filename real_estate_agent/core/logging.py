@@ -38,16 +38,13 @@ def _configure_root_logger() -> None:
     This function is idempotent and safe to call multiple times.
     """
     root = logging.getLogger()
-    # Add our handler only if it hasn't been added yet
-    has_json_handler = any(
-        isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter)
-        for h in root.handlers
-    )
-    if not has_json_handler:
-        handler = logging.StreamHandler()
-        formatter = JsonFormatter()
-        handler.setFormatter(formatter)
-        root.addHandler(handler)
+    # Remove any existing handlers to avoid duplicate or default formatting
+    for h in list(root.handlers):
+        root.removeHandler(h)
+    handler = logging.StreamHandler()
+    formatter = JsonFormatter()
+    handler.setFormatter(formatter)
+    root.addHandler(handler)
     root.setLevel(logging.INFO)
 
 def get_logger(name: str | None = None) -> logging.Logger:
