@@ -1,32 +1,38 @@
+
 # Project Implementation Tasks
+## Phase 1 - Foundation
+- [ ] T001 Create Python project structure
+- [ ] T002 Configure pyproject.toml
+- [ ] T003 Implement configuration loader
+- [ ] T004 Implement structured logging
 
-## Phase 1: Foundation
-- [x] Modular project structure
-- [x] Configuration management (Pydantic/YAML)
-- [x] Complete Database Schema (Section 16)
-- [x] Ollama client (Text & Vision)
-- [x] Logging and Unit Testing framework
+## Phase 2 - Kafka
+- [ ] T005 Implement Kafka consumer
+- [ ] T006 Implement Kafka producer
+- [ ] T007 Implement message schema validation
+- [ ] T008 Implement manual offset commits
+- [ ] T009 Implement task deduplication
 
-## Phase 2: Data Ingestion
-- [x] Provider architecture and registry
-- [ ] GIS Scraper (Cupertino/Santa Clara County) - *Mock implemented*
-- [ ] School boundary polygon parsing and spatial joins
-- [ ] Imagery downloader with rate limiting and caching
-- [ ] Coordinate system conversion tools
+## Phase 3 - Image Processing
+- [ ] T010 Implement JPEG validation
+- [ ] T011 Detect partial black images
+- [ ] T012 Detect cyan images
+- [ ] T013 Implement image checksum validation
 
-## Phase 3: Vision Intelligence
-- [ ] Refine vision prompts for maintenance indicators
-- [ ] Implement automated analysis pipelines (Agent 3)
-- [ ] Integrate structured JSON output from LLMs into database schema
-- [ ] Historical imagery comparison logic
+## Phase 4 - AI
+- [ ] T014 Implement Ollama client
+- [ ] T015 Implement Gemma vision analysis
+- [ ] T016 Implement JSON response validation
 
-## Phase 4: Dashboard & Reporting
-- [ ] Streamlit interactive map and property search
-- [ ] Property detail view with historical comparisons
-- [ ] Scan management interface
-- [ ] Automated report generation (CSV/Excel/JSON)
+## Phase 5 - Reliability
+- [ ] T017 Implement retry mechanism
+- [ ] T018 Implement dead letter queue
+- [ ] T019 Implement worker heartbeat
+- [ ] T020 Implement graceful shutdown
 
-## Phase 5: Orchestration & Scheduling
-- [ ] Persistent task scheduler (APScheduler)
-- [ ] Multi-agent orchestration logic (Data Orchestrator Agent)
-- [ ] Rate limit and access management system
+## Phase 6 - Verification
+- [ ] T021 Complete unit tests
+- [ ] T022 Complete integration tests
+- [ ] T023 Run performance benchmarks
+- [ ] T024 Update documentation
+
