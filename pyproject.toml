@@ -31,8 +31,7 @@ build-backend = "setuptools.build_meta"
 test = ["pytest>=8"]
 
 [project.scripts]
-real-estate-agent = "real_estate_agent.__main__:main"
+real-estate-agent = "core.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["config", "config.*", "core", "core.*", "providers", "providers.*", "real_estate_agent", "real_estate_agent.*"]
-namespaces = true
+include = ["agents", "providers", "core", "config", "models", "database", "api", "dashboard", "tools", "scripts", "tests"]
