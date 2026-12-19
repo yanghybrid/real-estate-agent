@@ -22,6 +22,13 @@ class CupertinoGISProvider(BaseProvider):
             except Exception:
                 return False
 
+    async def get_status(self) -> dict:
+        """
+        Return a minimal status dictionary.  The real implementation would
+        provide detailed provider health information.
+        """
+        return {}
+
     async def fetch_parcels(self, city: str, limit: int = 100) -> list[dict]:
         """
         Retrieve parcel data for the specified city.
