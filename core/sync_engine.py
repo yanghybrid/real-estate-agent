@@ -1,5 +1,11 @@
 # ... existing imports ...
 from pathlib import Path
+from typing import Dict, Any, Optional
+
+import httpx
+from real_estate_agent.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 class SyncEngine:
     # ... existing __init__ and other methods ...
