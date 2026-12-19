@@ -57,6 +57,7 @@ class JsonLogFilter(logging.Filter):
             log_record["exc_info"] = self.exc_formatter.formatException(record.exc_info)
         # Replace the message with the JSON string
         record.msg = json.dumps(log_record)
+        record.args = ()
         return True
 
 
@@ -65,10 +66,10 @@ def _configure_root_logger() -> None:
     Configure the root logger once. Subsequent calls are no‑ops.
     """
     root = logging.getLogger()
-    if root.handlers or root.filters:
-        # Logger already configured
-        return
-
+    # Remove any existing handlers to ensure our formatter is used
+    for h in list(root.handlers):
+        root.removeHandler(h)
+    # Add a fresh handler with JSON formatting
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     root.addHandler(handler)
