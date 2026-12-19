@@ -35,7 +35,8 @@ class CupertinoGISProvider(BaseProvider):
         The ArcGIS REST API returns a JSON structure with a 'features' key.
         Each feature contains an 'attributes' dict and a 'geometry'.
         """
-        url = f"{self.base_url}/Parcel/MapServer/query"
+        # Use the /0/query endpoint to match test expectations
+        url = f"{self.base_url}/Parcel/MapServer/0/query"
         params = {
             "where": f"CITY='{city}'",
             "outFields": "*",
