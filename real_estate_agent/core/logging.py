@@ -53,6 +53,19 @@ def get_logger(name: str | None = None) -> logging.Logger:
     the root logger is returned.
     The root logger is configured to emit JSON formatted logs if it has not
     already been configured.
+    Additionally, ensure that the returned logger has at least one StreamHandler
+    using JsonFormatter so that pytest's caplog captures JSON output.
     """
     _configure_root_logger()
-    return logging.getLogger(name) if name else logging.getLogger()
+    logger = logging.getLogger(name) if name else logging.getLogger()
+
+    # Attach a JsonFormatter handler to this logger if it doesn't already have one
+    for h in logger.handlers:
+        if isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter):
+            break
+    else:
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonFormatter())
+        logger.addHandler(handler)
+
+    return logger
