@@ -63,6 +63,10 @@ class SyncEngine:
         # Fetch parcels from the provider
         raw_parcels = await provider.fetch_parcels(city=city, limit=limit)
 
+        # Handle case where provider returns a dict with 'features' key
+        if isinstance(raw_parcels, dict) and "features" in raw_parcels:
+            raw_parcels = raw_parcels["features"]
+
         for parcel in raw_parcels:
             try:
                 if not isinstance(parcel, dict):
