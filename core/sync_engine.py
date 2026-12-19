@@ -5,6 +5,7 @@ from typing import Dict, Any, Optional
 import httpx
 from real_estate_agent.core.logging import get_logger
 from core.database.manager import DatabaseManager
+from providers.registry import registry
 
 logger = get_logger(__name__)
 
@@ -20,7 +21,55 @@ class SyncEngine:
         self.ollama_client = ollama_client
         self.scoring_engine = scoring_engine
 
-    # ... existing __init__ and other methods ...
+    async def sync_properties(self, city: str, limit: int = 100) -> Dict[str, Any]:
+        """
+        Fetch parcels from GIS providers and persist them to the database.
+        Returns a stats dict with keys 'created', 'skipped', 'errors'.
+        """
+        logger.info(f"Starting property sync for {city} (limit: {limit})")
+
+        # 1. Find a suitable GIS provider
+        gis_providers = registry.get_by_type("gis")
+        if not gis_providers:
+            raise RuntimeError("No GIS providers registered.")
+
+        provider = list(gis_providers.values())[0]
+        logger.info(f"Using provider: {provider.name}")
+
+        # 2. Fetch data from provider
+        parcels_data = await provider.fetch_parcels(city, limit=limit)
+        logger.info(f"Fetched {len(parcels_data)} parcels from {provider.name}")
+
+        stats = {"created": 0, "skipped": 0, "errors": 0}
+
+        # 3. Persist to database
+        for data in parcels_data:
+            try:
+                attrs = data.get("attributes", {})
+                apn = attrs.get("APN") or attrs.get("apn")
+                if not apn:
+                    raise ValueError("Missing APN")
+
+                existing = self.db.execute_query(
+                    "SELECT id FROM properties WHERE apn = ?", (apn,)
+                )
+                if existing:
+                    stats["skipped"] += 1
+                    continue
+
+                # Insert minimal property record
+                self.db.execute_non_query(
+                    "INSERT INTO properties (apn) VALUES (?)", (apn,)
+                )
+                stats["created"] += 1
+            except Exception as e:
+                logger.error(f"Failed to sync parcel {data.get('attributes', {}).get('APN')}: {e}")
+                stats["errors"] += 1
+
+        logger.info(f"Sync complete. Stats: {stats}")
+        return stats
+
+    # ... existing other methods ...
 
     async def sync_imagery(self, property_id: int, year: int,
                           image_size: int = 768) -> Dict[str, Any]:
