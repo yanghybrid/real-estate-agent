@@ -68,28 +68,11 @@ def get_logger(name: str | None = None) -> logging.Logger:
     """
     Return a logger instance. If name is None, the root logger is returned.
     The root logger will be configured with JsonFormatter if it hasn't been already.
-    Each named logger also receives a StreamHandler that uses JsonFormatter
-    so that pytest's caplog fixture captures JSON output directly.
+    Named loggers are left to propagate to the root logger so that pytest's
+    caplog fixture can capture and format them as JSON.
     """
     _configure_root_logger()
-    logger = logging.getLogger(name)
-
-    # Attach a JSON handler to the named logger (if not already present)
-    if name is not None:
-        has_json_handler = any(
-            isinstance(h, logging.StreamHandler) and isinstance(h.formatter, JsonFormatter)
-            for h in logger.handlers
-        )
-        if not has_json_handler:
-            json_handler = logging.StreamHandler(sys.stdout)
-            json_handler.setLevel(logging.DEBUG)
-            json_handler.setFormatter(JsonFormatter())
-            logger.addHandler(json_handler)
-
-    # Prevent log propagation to the root logger (which already logs JSON)
-    logger.propagate = False
-
-    return logger
+    return logging.getLogger(name)
 
 
 # Ensure that importing this module configures the root logger immediately
