@@ -2,7 +2,7 @@ import json
 import logging
 import sys
 import traceback
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Dict
 
 # Flag to ensure root logger is configured only once
@@ -27,7 +27,7 @@ class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Build the base dictionary
         log_record: Dict[str, Any] = {
-            "timestamp": datetime.utcfromtimestamp(record.created).strftime(self.datefmt),
+            "timestamp": datetime.fromtimestamp(record.created, UTC).strftime(self.datefmt),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -56,10 +56,8 @@ def _configure_root_logger() -> None:
     handler.setFormatter(JsonFormatter())
 
     root_logger = logging.getLogger()
-    # Remove any existing handlers to avoid duplicate logs
-    root_logger.handlers = []
     root_logger.addHandler(handler)
-    root_logger.setLevel(logging.DEBUG)
+    root_logger.setLevel(logging.INFO)
 
     _root_logger_configured = True
 
@@ -68,8 +66,7 @@ def get_logger(name: str | None = None) -> logging.Logger:
     """
     Return a logger instance. If name is None, the root logger is returned.
     The root logger will be configured with JsonFormatter if it hasn't been already.
-    Named loggers are left to propagate to the root logger so that pytest's
-    caplog fixture can capture and format them as JSON.
+    Preserve handlers installed by the host application.
     """
     _configure_root_logger()
     return logging.getLogger(name)

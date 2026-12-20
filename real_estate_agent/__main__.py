@@ -16,7 +16,7 @@ from core.logger import logger
 async def run_properties_sync(args):
     """Handles 'properties sync' command."""
     db_path = "data/database/real_estate.db"
-    base_url = "https://gis.cupertino.org/cupgis/rest/services/Public"
+    base_url = "https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer"
     
     db_manager = DatabaseManager(db_path)
     sync_engine = SyncEngine(db_manager)
@@ -105,7 +105,7 @@ async def run_service():
     scheduler = AgentScheduler(db_manager)
 
     # Register providers for the service
-    registry.register(CupertinoGISProvider(ProviderMetadata(name="CupertinoGIS", provider_type="gis", base_url="https://gis.cupertino.org/cupgis/rest/services/Public")))
+    registry.register(CupertinoGISProvider(ProviderMetadata(name="CupertinoGIS", provider_type="gis", base_url="https://gis.cupertino.org/cupgis/rest/services/Public/Parcels/MapServer")))
     registry.register(SchoolProvider(ProviderMetadata(name="CupertinoSchoolProvider", provider_type="school")))
 
     # Define background tasks

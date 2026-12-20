@@ -1,12 +1,24 @@
 import json
 import logging
 
+from datetime import UTC, datetime
+from io import StringIO
+
 import pytest
 
-from real_estate_agent.core.logging import get_logger
+from real_estate_agent.core.logging import JsonFormatter, get_logger
 
 
-def test_structured_log_output(caplog):
+@pytest.fixture
+def json_output(monkeypatch):
+    # The application handler binds stdout before pytest starts per-test capture.
+    stream = StringIO()
+    handler, = [h for h in get_logger().handlers if isinstance(h.formatter, JsonFormatter)]
+    monkeypatch.setattr(handler, "stream", stream)
+    return stream
+
+
+def test_structured_log_output(caplog, json_output):
     """Ensure that a simple log message is emitted as JSON with expected fields."""
     logger = get_logger("test.logger")
     caplog.set_level(logging.INFO, logger="test.logger")
@@ -15,11 +27,8 @@ def test_structured_log_output(caplog):
 
     # Only one record should be captured
     assert len(caplog.records) == 1
-    record = caplog.records[0]
 
-    # The message is written to stdout by the formatter; capture it via caplog.text
-    json_output = caplog.text.strip()
-    parsed = json.loads(json_output)
+    parsed = json.loads(json_output.getvalue())
 
     # Verify required keys exist and have correct values
     assert parsed["level"] == "INFO"
@@ -27,10 +36,10 @@ def test_structured_log_output(caplog):
     assert parsed["message"] == "Hello world"
 
     # Timestamp should be a string in ISO format (basic check)
-    assert isinstance(parsed["timestamp"], str) and len(parsed["timestamp"]) > 0
+    assert datetime.fromisoformat(parsed["timestamp"]).tzinfo == UTC
 
 
-def test_exception_logging(caplog):
+def test_exception_logging(caplog, json_output):
     """Verify that exception information is included when logging an error."""
     logger = get_logger("error.logger")
     caplog.set_level(logging.ERROR, logger="error.logger")
@@ -42,10 +51,8 @@ def test_exception_logging(caplog):
 
     # One record should be captured
     assert len(caplog.records) == 1
-    record = caplog.records[0]
 
-    json_output = caplog.text.strip()
-    parsed = json.loads(json_output)
+    parsed = json.loads(json_output.getvalue())
 
     assert parsed["level"] == "ERROR"
     assert parsed["logger"] == "error.logger"

@@ -71,3 +71,8 @@ data/cache/*
 
 # Reports
 data/reports/*
+
+# Python packaging output
+*.egg-info/
+build/
+dist/

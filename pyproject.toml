@@ -14,6 +14,11 @@ dependencies = [
     "pillow>=10.0.0",
     "numpy>=1.26.0",
     "opencv-python>=4.8.0",
+    "apscheduler>=3.10,<4",
+    "sqlalchemy>=2",
+    "rasterio",
+    "pandas",
+    "plotly",
     "streamlit>=1.32.0",
     "folium>=0.15.0",
     "streamlit-folium>=0.7.0",
@@ -21,6 +26,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [build-system]
@@ -28,10 +34,11 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "pytest-asyncio>=0.24"]
 
 [project.scripts]
-real-estate-agent = "core.__main__:main"
+real-estate-agent = "real_estate_agent.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["agents", "providers", "core", "config", "models", "database", "api", "dashboard", "tools", "scripts", "tests"]
+include = ["models", "models.*", "prompts", "prompts.*", "agents", "agents.*", "config", "config.*", "core", "core.*", "providers", "providers.*", "real_estate_agent", "real_estate_agent.*"]
+namespaces = true
