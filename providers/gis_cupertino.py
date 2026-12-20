@@ -34,8 +34,13 @@ class CupertinoGISProvider(BaseProvider):
         Retrieve parcel data for the specified city.
         The ArcGIS REST API returns a JSON structure with a 'features' key.
         Each feature contains an 'attributes' dict and a 'geometry'.
+        Returns a list of parcel dictionaries in the flat format expected by SyncEngine:
+            {
+                "apn": <string>,
+                "address": <string>,
+                "geometry": WKT string
+            }
         """
-        # Use the /0/query endpoint to match test expectations
         url = f"{self.base_url}/Parcel/MapServer/0/query"
         params = {
             "where": f"CITY='{city}'",
@@ -48,24 +53,33 @@ class CupertinoGISProvider(BaseProvider):
             resp.raise_for_status()
             data = resp.json()
 
-        parcels = []
+        parcels: list[dict] = []
         for feature in data.get("features", []):
             attrs = feature.get("attributes", {})
             geometry = feature.get("geometry")
-            # Prefer the original key names if present
-            apn = attrs.get("APN") or attrs.get("apn")
-            address = attrs.get("ADDRESS") or attrs.get("address")
+
+            # Normalize attribute keys to lowercase
+            normalized_attrs = {k.lower(): v for k, v in attrs.items()}
+
+            wkt_geom: str | None = None
+            if geometry:
+                try:
+                    # Handle point geometry with x,y fields
+                    if "x" in geometry and "y" in geometry:
+                        wkt_geom = f"POINT({geometry['x']} {geometry['y']})"
+                    else:
+                        from shapely.geometry import shape
+                        wkt_geom = shape(geometry).wkt
+                except Exception:
+                    pass
+
             parcel = {
-                "apn": apn,
-                "address": address,
-                "city": city,
-                "state": attrs.get("STATE") or attrs.get("state") or "CA",
-                "zip_code": attrs.get("ZIPCODE") or attrs.get("zip_code"),
-                "latitude": geometry.get("y") if geometry else None,
-                "longitude": geometry.get("x") if geometry else None,
-                "geometry_wkt": self._geom_to_wkt(geometry) if geometry else None,
+                "apn": normalized_attrs.get("apn") or normalized_attrs.get("APN"),
+                "address": normalized_attrs.get("address") or normalized_attrs.get("ADDRESS"),
+                "geometry": wkt_geom,
             }
             parcels.append(parcel)
+
         return parcels
 
     async def get_parcels(self, city: str, limit: int = 100) -> list[dict]:
@@ -73,22 +87,3 @@ class CupertinoGISProvider(BaseProvider):
         Alias for fetch_parcels to satisfy sync engine expectations.
         """
         return await self.fetch_parcels(city, limit)
-
-    def _geom_to_wkt(self, geom: dict | None) -> str | None:
-        """
-        Convert a simple point or polygon geometry from the ArcGIS response
-        into WKT format.  Only point geometries are required for the current
-        tests; polygons can be added later if needed.
-        """
-        if not geom:
-            return None
-        # Point geometry: {"x": ..., "y": ...}
-        if "x" in geom and "y" in geom:
-            return f"POINT({geom['x']} {geom['y']})"
-        # Polygon geometry: {"rings": [[[x1, y1], [x2, y2], ...]]}
-        rings = geom.get("rings")
-        if rings:
-            ring = rings[0]
-            coords = ", ".join(f"{pt[0]} {pt[1]}" for pt in ring)
-            return f"POLYGON(({coords}))"
-        return None
