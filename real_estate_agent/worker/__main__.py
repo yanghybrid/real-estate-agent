@@ -1,76 +1,92 @@
-import base64
-from typing import Any
+import argparse
+import asyncio
+import json
+import os
+from contextlib import ExitStack, closing
+from pathlib import Path
+from threading import Event
 
-from core.database.manager import DatabaseManager
-from core.logging import get_logger
+from agents.vision_agent import VisionAgent
+from core.ollama.client import OllamaClient
 from core.reliability.dedup_store import DeduplicationStore
 from core.reliability.dlq_handler import DLQHandler
-from real_estate_agent.worker.kafka_consumer import KafkaConsumerWrapper
-from real_estate_agent.worker.kafka_producer import KafkaProducerWrapper
+from core.reliability.heartbeat_service import HeartbeatService
+from core.reliability.shutdown_handler import GracefulShutdownHandler
 
-logger = get_logger(__name__)
+from .kafka_consumer import KafkaConsumerWrapper
+from .kafka_producer import KafkaProducerWrapper
+from .pipeline import TaskStore, Worker
 
-async def process_message(
-    consumer: KafkaConsumerWrapper,
-    producer: KafkaProducerWrapper,
-    db_manager: DatabaseManager,
-    validator: Any,  # ImageValidator instance
-    ollama_client: Any,  # OllamaClient instance
-    dedup_store: DeduplicationStore,
-    dlq_handler: DLQHandler,
-) -> None:
-    """
-    Consume a single message, run image validation and AI inference,
-    persist the result, and publish to the output topic.
-    """
-    msg = consumer.poll()
-    if not msg:
-        return
 
-    headers = KafkaConsumerWrapper.parse_headers(msg)
-    task_id = headers.get("task_id")
-    if not task_id:
-        logger.warning("Message missing task_id header; skipping.")
-        consumer.commit(msg)
-        return
-
-    # Deduplication check
-    if dedup_store.exists(task_id):
-        logger.info(f"Duplicate task {task_id}; committing offset and returning.")
-        consumer.commit(msg)
-        return
-
-    image_bytes = msg.value()
-
-    # Run the AI inference
-    prompt = headers.get("prompt_version", "v1")
-    image_base64 = base64.b64encode(image_bytes).decode()
-    try:
-        result_dict = await ollama_client.generate_structured_json(prompt, image_base64=image_base64)
-    except Exception as exc:
-        dlq_handler.publish_to_dlq(
-            task_id=task_id,
-            image_bytes=image_bytes,
-            headers=msg.headers(),
-            error_reason=str(exc),
+async def run(args):
+    stop = Event()
+    GracefulShutdownHandler(stop.set)
+    config = json.loads(Path(args.config).read_text()) if args.config else {}
+    prefix = args.prefix
+    with ExitStack() as stack:
+        producer = stack.enter_context(
+            closing(KafkaProducerWrapper(args.broker, config))
         )
-        consumer.commit(msg)
-        dedup_store.add(task_id)
-        return
+        if args.action != "run":
+            if not args.db or not Path(args.db).is_file():
+                raise ValueError("Provide --db with an existing property database")
+            tasks = TaskStore(args.db)
+        if args.action == "publish":
+            if not args.ids:
+                raise ValueError("Specify imagery IDs")
+            for i in args.ids:
+                if stop.is_set():
+                    break
+                print(tasks.enqueue(i, producer, prefix, args.model))
+            return
+        working = args.action == "run"
+        topic = prefix + (".image.ready" if working else ".analysis.done")
+        consumer = stack.enter_context(
+            closing(
+                KafkaConsumerWrapper(
+                    args.broker, prefix + "." + args.action, [topic], config
+                )
+            )
+        )
+        if working:
+            store = stack.enter_context(closing(DeduplicationStore(args.dedup)))
+            worker = Worker(
+                producer,
+                prefix,
+                VisionAgent(OllamaClient(args.ollama, args.model, 180)),
+                store,
+            )
+            heartbeat = HeartbeatService(producer, prefix + ".worker.heartbeat")
+            heartbeat.start()
+            stack.callback(heartbeat.stop)
+        else:
+            dlq = DLQHandler(producer, prefix + ".analysis.dlq")
+        while not stop.is_set():
+            msg = consumer.poll()
+            if msg is not None:
+                if working:
+                    await worker.process_message(msg, consumer)
+                else:
+                    tasks.consume(msg, consumer, dlq)
 
-    # Persist a minimal analysis record
-    imagery_id = 0  # placeholder; real implementation would look up or create an entry
-    overall_score = 50.0
-    confidence = 0.8
-    model_name = headers.get("model_name", "unknown")
-    db_manager.save_analysis_result(imagery_id, overall_score, confidence, model_name)
 
-    # Publish the result to the output topic
-    producer.publish(
-        topic="analysis_done",
-        key=task_id.encode(),
-        value=result_dict,
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "action", choices=["run", "publish", "results"], nargs="?", default="run"
     )
+    p.add_argument("ids", nargs="*", type=int)
+    p.add_argument(
+        "--broker", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    )
+    p.add_argument("--config", default=os.getenv("KAFKA_CONFIG_FILE"))
+    p.add_argument("--prefix", default="property")
+    p.add_argument("--db")
+    p.add_argument("--dedup", default="data/dedup.db")
+    p.add_argument("--model", default="gemma3:4b")
+    p.add_argument("--ollama", default="http://127.0.0.1:11434")
+    asyncio.run(run(p.parse_args()))
 
-    consumer.commit(msg)
-    dedup_store.add(task_id)
+
+if __name__ == "__main__":
+    main()

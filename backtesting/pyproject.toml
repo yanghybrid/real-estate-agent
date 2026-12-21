@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Distributed AI image analysis worker for real estate aerial imagery."
 requires-python = ">=3.13"
 dependencies = [
+    "real-estate-agent>=0.1.0",
     "confluent-kafka>=2.5.0",
     "pydantic>=2.9.0",
     "pillow>=10.4.0",
