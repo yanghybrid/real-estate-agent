@@ -43,7 +43,7 @@ class AnalysisResult(BaseModel):
     task_id: str
     worker_id: str
     model: str
-    status: str # "success" or "error"
+    status: str  # "success" or "error"
     image_sha256: str
     processing_time_ms: int
     image_quality: ImageQualityMetrics
@@ -54,7 +54,7 @@ class WorkerHeartbeat(BaseModel):
     model_config = ConfigDict(frozen=True)
     
     worker_id: str
-    worker_status: str # "idle", "processing", "error"
+    worker_status: str  # "idle", "processing", "error"
     current_task_id: Optional[str] = None
     model_name: str
     completed_tasks: int
@@ -66,7 +66,12 @@ class WorkerHeartbeat(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class KafkaMetadataHeaders(BaseModel):
-    """Validates the headers received from the input topic."""
+    """
+    Validates the headers received from the input topic.
+    Optional fields are provided with defaults to allow mock messages that omit them.
+    """
+    model_config = ConfigDict(frozen=True)
+    
     schema_version: str
     task_id: str
     image_year: int
@@ -76,3 +81,8 @@ class KafkaMetadataHeaders(BaseModel):
     prompt_version: str
     retry_count: int
     created_at: datetime
+
+    # Optional fields that may be absent in mock messages
+    message_type: Optional[str] = None
+    source: Optional[str] = None
+    correlation_id: Optional[str] = None

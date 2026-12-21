@@ -11,10 +11,31 @@ class OllamaClient:
     Provides model discovery, capability checks and both text & vision inference.
     """
 
-    def __init__(self, base_url: str = "http://localhost:11434", timeout: int = 60):
-        self.base_url = base_url.rstrip("/")
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434",
+        timeout: int = 60,
+        *,
+        endpoint: Optional[str] = None,
+        model_name: Optional[str] = None,
+    ) -> None:
+        """
+        Parameters
+        ----------
+        base_url : str, optional
+            Base URL of the Ollama instance. Deprecated in favour of ``endpoint``.
+        timeout : int, optional
+            Timeout for HTTP requests.
+        endpoint : str, optional
+            Alternative name for ``base_url`` to match older code.
+        model_name : str, optional
+            Default model name to use when none is supplied to a request.
+        """
+        # Prefer the newer ``endpoint`` keyword if provided
+        self.base_url = (endpoint or base_url).rstrip("/")
         self.timeout = timeout
         self._session = httpx.Client(timeout=self.timeout)
+        self.model_name: Optional[str] = model_name
 
     # --------------------------------------------------------------------- #
     # Model discovery & capability checks
@@ -44,7 +65,7 @@ class OllamaClient:
         return resp.json()
 
     # --------------------------------------------------------------------- #
-    # Text inference
+    # Text inference (synchronous helper)
     # --------------------------------------------------------------------- #
 
     def chat(
@@ -58,7 +79,7 @@ class OllamaClient:
         Send a plain text prompt to the Ollama API and return the parsed JSON response.
         """
         payload = {
-            "model": model_name or self._default_model(),
+            "model": model_name or self.model_name or self._default_model(),
             "prompt": prompt,
             "temperature": temperature,
         }
@@ -70,7 +91,7 @@ class OllamaClient:
         return resp.json()
 
     # --------------------------------------------------------------------- #
-    # Vision inference
+    # Vision inference (synchronous helper)
     # --------------------------------------------------------------------- #
 
     def chat_with_image(
@@ -89,7 +110,7 @@ class OllamaClient:
             image_path = Path(image_path)
 
         payload: Dict[str, Any] = {
-            "model": model_name or self._default_model(),
+            "model": model_name or self.model_name or self._default_model(),
             "prompt": prompt,
             "temperature": temperature,
         }
@@ -105,6 +126,59 @@ class OllamaClient:
         )
         resp.raise_for_status()
         return resp.json()
+
+    # --------------------------------------------------------------------- #
+    # Async helpers used by the test suite
+    # --------------------------------------------------------------------- #
+
+    async def generate_text(self, prompt: str) -> str:
+        """
+        Asynchronous wrapper that mimics the old ``generate_text`` API.
+        Returns the raw string response from Ollama.
+        """
+        payload = {
+            "model": self.model_name or self._default_model(),
+            "prompt": prompt,
+            "stream": False,
+        }
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(f"{self.base_url}/api/generate", json=payload)
+            resp.raise_for_status()
+            return resp.json()["response"]
+
+    async def generate_structured_json(self, prompt: str) -> Dict[str, Any]:
+        """
+        Asynchronous wrapper that mimics the old ``generate_structured_json`` API.
+        Parses the JSON string returned by Ollama into a Python dict.
+        """
+        payload = {
+            "model": self.model_name or self._default_model(),
+            "prompt": prompt,
+            "stream": False,
+            "format": "json",
+        }
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(f"{self.base_url}/api/generate", json=payload)
+            resp.raise_for_status()
+            raw = resp.json()["response"]
+            return json.loads(raw)
+
+    async def generate_vision(self, prompt: str, image_base64: str) -> str:
+        """
+        Asynchronous wrapper that mimics the old ``generate_vision`` API.
+        Expects a base64 encoded image string and returns the model's raw response.
+        """
+        payload = {
+            "model": self.model_name or self._default_model(),
+            "prompt": prompt,
+            "images": [image_base64],
+            "stream": False,
+            "format": "json",
+        }
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(f"{self.base_url}/api/generate", json=payload)
+            resp.raise_for_status()
+            return resp.json()["response"]
 
     # --------------------------------------------------------------------- #
     # Helpers

@@ -94,9 +94,12 @@ class ImageValidator:
             True if the ratio of black pixels exceeds the configured threshold.
         """
         img_arr = self._load_image_array(file_path)
+        height, width, _ = img_arr.shape
+        total_pixels = height * width
+
         # Define a pixel as "black" when all channels are below 10 (on a 0‑255 scale).
         black_pixels = np.all(img_arr < 10, axis=-1)
-        ratio = np.sum(black_pixels) / img_arr.size * 3
+        ratio = np.sum(black_pixels) / total_pixels
         return ratio > self.black_pixel_ratio_threshold
 
     # --------------------------------------------------------------------- #
@@ -123,13 +126,51 @@ class ImageValidator:
             threshold.
         """
         img_arr = self._load_image_array(file_path)
+        height, width, _ = img_arr.shape
+        total_pixels = height * width
+
         r, g, b = img_arr[..., 0], img_arr[..., 1], img_arr[..., 2]
         # Cyan condition: G and B > R + 20 and G ≈ B (within ±15)
         cyan_mask = (
             (g > r + 20) & (b > r + 20) & (np.abs(g - b) < 15)
         )
-        ratio = np.sum(cyan_mask) / img_arr.size * 3
+        ratio = np.sum(cyan_mask) / total_pixels
         return ratio > self.cyan_pixel_ratio_threshold
+
+    # --------------------------------------------------------------------- #
+    # Blue image detection
+    # --------------------------------------------------------------------- #
+
+    def is_blue_image(self, file_path: str | Path) -> bool:
+        """
+        Detect if an image is predominantly blue.
+
+        A pixel is considered blue when its blue component dominates the other two.
+        """
+        img_arr = self._load_image_array(file_path)
+        height, width, _ = img_arr.shape
+        total_pixels = height * width
+
+        r, g, b = img_arr[..., 0], img_arr[..., 1], img_arr[..., 2]
+        blue_mask = (b > r + 30) & (b > g + 30)
+        ratio = np.sum(blue_mask) / total_pixels
+        return ratio > self.black_pixel_ratio_threshold
+
+    # --------------------------------------------------------------------- #
+    # Truncated JPEG detection
+    # --------------------------------------------------------------------- #
+
+    def is_truncated_jpeg(self, file_path: str | Path) -> bool:
+        """
+        Detect if a JPEG image appears truncated by checking for the presence
+        of the JPEG end‑of‑image marker (0xFFD9).
+        """
+        try:
+            with open(file_path, "rb") as f:
+                data = f.read()
+                return b"\xff\xd9" in data[-2:]
+        except Exception:
+            return False
 
     # --------------------------------------------------------------------- #
     # Checksum calculation

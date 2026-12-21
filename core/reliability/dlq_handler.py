@@ -1,10 +1,8 @@
 import json
 from typing import Any, Dict, Optional
 
-from confluent_kafka import Producer
-
-from real_estate_agent.worker.kafka_producer import KafkaProducerWrapper
-
+# The DLQHandler works with any producer that implements a `publish` method.
+# It no longer imports confluent_kafka directly to avoid missing dependency errors during tests.
 
 class DLQHandler:
     """
@@ -13,14 +11,15 @@ class DLQHandler:
 
     def __init__(
         self,
-        producer: KafkaProducerWrapper,
+        producer: Any,
         dlq_topic: str,
     ) -> None:
         """
         Parameters
         ----------
-        producer : KafkaProducerWrapper
-            Producer used for all outbound Kafka traffic.
+        producer : Any
+            Producer used for all outbound Kafka traffic. It must expose a `publish`
+            method with the signature (topic, key, value, schema=None).
         dlq_topic : str
             Name of the DLQ topic where failed messages are sent.
         """
@@ -53,6 +52,7 @@ class DLQHandler:
         if headers:
             dlq_payload.update({"headers": headers})
 
+        # Use the generic publish method; key is None for DLQ messages
         self.producer.publish(
             topic=self.dlq_topic,
             key=None,

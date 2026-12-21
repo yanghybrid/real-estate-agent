@@ -1,6 +1,8 @@
 from typing import Dict, List, Optional, Type
 from providers.base import BaseProvider
 from providers.gis_scraper import GISCraper
+from providers.school_provider import SchoolProvider
+from providers.gis_cupertino import CupertinoGISProvider
 from core.logger import logger
 
 class ProviderRegistry:
@@ -18,7 +20,6 @@ class ProviderRegistry:
         """Registers a new provider instance."""
         if provider.name in self._providers:
             logger.warning(f"Provider '{provider.name}' is already registered. Overwriting.")
-
         self._providers[provider.name] = provider
         logger.info(f"Registered provider: {provider.name} [{provider.provider_type}]")
 

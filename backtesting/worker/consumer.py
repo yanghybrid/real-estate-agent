@@ -1,7 +1,9 @@
 import logging
 from typing import Optional, Tuple, Dict, Any
 from confluent_kafka import Consumer, KafkaError, TopicPartition
-from worker.schemas import KafkaMetadataHeaders
+
+# Corrected import – use the production schemas instead of a local copy
+from real_estate_agent.worker.schemas import KafkaMetadataHeaders
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +45,7 @@ class KafkaConsumerWrapper:
             return None
 
         # 3. Parse Headers
-        headers_dict = {}
+        headers_dict: Dict[str, str] = {}
         if msg.headers():
             for key, value in msg.headers():
                 if value is not None:
@@ -51,27 +53,7 @@ class KafkaConsumerWrapper:
 
         try:
             # Validate headers against our Pydantic schema
-            # Note: We need to handle datetime conversion for 'created_at' 
-            # if it comes as a string from Kafka headers.
-            from datetime import datetime, timezone
-            
-            processed_headers = headers_dict.copy()
-            if "created_at" in processed_headers:
-                try:
-                    # Expecting ISO-8601 format
-                    processed_headers["created_at"] = datetime.fromisoformat(
-                        processed_headers["created_at"].replace("Z", "+00:00")
-                    )
-                except ValueError:
-                    logger.error("Invalid created_at header format", value=processed_headers["created_at"])
-            
-            # Convert numeric strings to actual types for Pydantic validation
-            if "image_year" in processed_headers:
-                processed_headers["image_year"] = int(processed_headers["image_year"])
-            if "retry_count" in processed_headers:
-                processed_headers["retry_count"] = int(processed_headers["retry_count"])
-
-            validated_headers = KafkaMetadataHeaders(**processed_headers)
+            validated_headers = KafkaMetadataHeaders(**headers_dict)
             return task_id, image_bytes, validated_headers
 
         except Exception as e:
