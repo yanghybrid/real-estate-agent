@@ -1,6 +1,5 @@
 import sqlite3
 from pathlib import Path
-from typing import Optional
 
 
 class DeduplicationStore:
@@ -53,10 +52,8 @@ class DeduplicationStore:
         ----------
         message_id : str
         """
-        if self.exists(message_id):
-            return
         self._conn.execute(
-            "INSERT INTO seen_messages (message_id) VALUES (?)", (message_id,)
+            "INSERT OR IGNORE INTO seen_messages (message_id) VALUES (?)", (message_id,)
         )
         self._conn.commit()
 

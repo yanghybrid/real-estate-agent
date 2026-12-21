@@ -1,199 +1,70 @@
 import hashlib
+from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
-from typing import Tuple
 
-from PIL import Image, UnidentifiedImageError
 import numpy as np
+from PIL import Image
+
+
+@dataclass
+class ValidationResult:
+    valid: bool
+    error_message: str | None = None
 
 
 class ImageValidator:
-    """
-    Utility class providing basic image validation and analysis functions.
+    def __init__(self, min_dim=(256, 256)):
+        self.min_dim = min_dim
 
-    The methods are intentionally lightweight so they can be used in a
-    high‑throughput pipeline without pulling heavy dependencies into the
-    worker process.
-    """
+    @staticmethod
+    def _decode(source):
+        with Image.open(
+            BytesIO(source) if isinstance(source, bytes) else source
+        ) as img:
+            if img.format != "JPEG" or img.width * img.height > 20000000:
+                raise ValueError("Unsupported image")
+            return np.asarray(img.convert("RGB"))
 
-    def __init__(
-        self,
-        black_pixel_ratio_threshold: float = 0.5,
-        cyan_pixel_ratio_threshold: float = 0.5,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        black_pixel_ratio_threshold : float, optional
-            The maximum allowed ratio of pure‑black pixels before the image is
-            considered partially black. Defaults to 0.5.
-        cyan_pixel_ratio_threshold : float, optional
-            The minimum required ratio of cyan‑like pixels for an image to be
-            classified as a cyan image. Defaults to 0.5.
-        """
-        self.black_pixel_ratio_threshold = black_pixel_ratio_threshold
-        self.cyan_pixel_ratio_threshold = cyan_pixel_ratio_threshold
-
-    # --------------------------------------------------------------------- #
-    # JPEG validation
-    # --------------------------------------------------------------------- #
-
-    def is_valid_jpeg(self, file_path: str | Path) -> bool:
-        """
-        Verify that a file is a valid JPEG image.
-
-        Parameters
-        ----------
-        file_path : str | pathlib.Path
-            Path to the image file.
-
-        Returns
-        -------
-        bool
-            True if the file can be opened by Pillow and its format is JPEG.
-        """
+    def validate(self, source):
         try:
-            with Image.open(file_path) as img:
-                return img.format.upper() == "JPEG"
-        except (UnidentifiedImageError, OSError):
-            return False
+            pixels = self._decode(source)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return ValidationResult(False, "corrupted or unsupported JPEG")
+        h, w = pixels.shape[:2]
+        if w < self.min_dim[0] or h < self.min_dim[1]:
+            return ValidationResult(False, "small dimensions")
+        r, g, b = pixels.transpose(2, 0, 1)
+        for color, mask in (
+            ("black", (r <= 12) & (g <= 12) & (b <= 12)),
+            ("cyan", (r < 25) & (g > 230) & (b > 230)),
+            ("blue", (r < 25) & (g < 25) & (b > 230)),
+        ):
+            for axis, label in ((1, "horizontal"), (0, "vertical")):
+                if (mask.mean(axis=axis) > 0.99).any():
+                    return ValidationResult(False, f"{label} {color} band")
+            # Dense 16px blocks avoid treating scattered shadows as missing tiles.
+            tiles = mask[: h // 16 * 16, : w // 16 * 16].reshape(
+                h // 16, 16, w // 16, 16
+            )
+            if (tiles.mean(axis=(1, 3)) > 0.98).mean() >= 0.01:
+                return ValidationResult(False, f"partial {color} tile")
+        return ValidationResult(True)
 
-    # --------------------------------------------------------------------- #
-    # Partial black detection
-    # --------------------------------------------------------------------- #
+    def is_valid_jpeg(self, path):
+        return self.validate(path).valid
 
-    def _load_image_array(self, file_path: str | Path) -> np.ndarray:
-        """
-        Load an image into a NumPy array in RGB mode.
+    def is_partial_black(self, path):
+        return "black" in (self.validate(path).error_message or "")
 
-        Parameters
-        ----------
-        file_path : str | pathlib.Path
-            Path to the image file.
+    def is_cyan_image(self, path):
+        return "cyan" in (self.validate(path).error_message or "")
 
-        Returns
-        -------
-        numpy.ndarray
-            Image data as (H, W, 3) uint8 array.
-        """
-        with Image.open(file_path) as img:
-            rgb = img.convert("RGB")
-            return np.array(rgb)
+    def is_blue_image(self, path):
+        return "blue" in (self.validate(path).error_message or "")
 
-    def is_partial_black(self, file_path: str | Path) -> bool:
-        """
-        Determine if an image contains a large proportion of pure‑black pixels.
+    def is_truncated_jpeg(self, path):
+        return "corrupted" in (self.validate(path).error_message or "")
 
-        Parameters
-        ----------
-        file_path : str | pathlib.Path
-            Path to the image file.
-
-        Returns
-        -------
-        bool
-            True if the ratio of black pixels exceeds the configured threshold.
-        """
-        img_arr = self._load_image_array(file_path)
-        height, width, _ = img_arr.shape
-        total_pixels = height * width
-
-        # Define a pixel as "black" when all channels are below 10 (on a 0‑255 scale).
-        black_pixels = np.all(img_arr < 10, axis=-1)
-        ratio = np.sum(black_pixels) / total_pixels
-        return ratio > self.black_pixel_ratio_threshold
-
-    # --------------------------------------------------------------------- #
-    # Cyan image detection
-    # --------------------------------------------------------------------- #
-
-    def is_cyan_image(self, file_path: str | Path) -> bool:
-        """
-        Detect if an image is predominantly cyan.
-
-        A pixel is considered cyan when its green and blue components are
-        significantly higher than red. The threshold can be tuned via the
-        ``cyan_pixel_ratio_threshold`` parameter.
-
-        Parameters
-        ----------
-        file_path : str | pathlib.Path
-            Path to the image file.
-
-        Returns
-        -------
-        bool
-            True if the ratio of cyan‑like pixels exceeds the configured
-            threshold.
-        """
-        img_arr = self._load_image_array(file_path)
-        height, width, _ = img_arr.shape
-        total_pixels = height * width
-
-        r, g, b = img_arr[..., 0], img_arr[..., 1], img_arr[..., 2]
-        # Cyan condition: G and B > R + 20 and G ≈ B (within ±15)
-        cyan_mask = (
-            (g > r + 20) & (b > r + 20) & (np.abs(g - b) < 15)
-        )
-        ratio = np.sum(cyan_mask) / total_pixels
-        return ratio > self.cyan_pixel_ratio_threshold
-
-    # --------------------------------------------------------------------- #
-    # Blue image detection
-    # --------------------------------------------------------------------- #
-
-    def is_blue_image(self, file_path: str | Path) -> bool:
-        """
-        Detect if an image is predominantly blue.
-
-        A pixel is considered blue when its blue component dominates the other two.
-        """
-        img_arr = self._load_image_array(file_path)
-        height, width, _ = img_arr.shape
-        total_pixels = height * width
-
-        r, g, b = img_arr[..., 0], img_arr[..., 1], img_arr[..., 2]
-        blue_mask = (b > r + 30) & (b > g + 30)
-        ratio = np.sum(blue_mask) / total_pixels
-        return ratio > self.black_pixel_ratio_threshold
-
-    # --------------------------------------------------------------------- #
-    # Truncated JPEG detection
-    # --------------------------------------------------------------------- #
-
-    def is_truncated_jpeg(self, file_path: str | Path) -> bool:
-        """
-        Detect if a JPEG image appears truncated by checking for the presence
-        of the JPEG end‑of‑image marker (0xFFD9).
-        """
-        try:
-            with open(file_path, "rb") as f:
-                data = f.read()
-                return b"\xff\xd9" in data[-2:]
-        except Exception:
-            return False
-
-    # --------------------------------------------------------------------- #
-    # Checksum calculation
-    # --------------------------------------------------------------------- #
-
-    def checksum(self, file_path: str | Path, algorithm: str = "sha256") -> str:
-        """
-        Compute a cryptographic hash of the image file.
-
-        Parameters
-        ----------
-        file_path : str | pathlib.Path
-            Path to the image file.
-        algorithm : str, optional
-            Hash algorithm supported by hashlib. Defaults to 'sha256'.
-
-        Returns
-        -------
-        str
-            Hexadecimal digest string.
-        """
-        h = hashlib.new(algorithm)
-        with open(file_path, "rb") as f:
-            for chunk in iter(lambda: f.read(8192), b""):
-                h.update(chunk)
-        return h.hexdigest()
+    def checksum(self, path, algorithm="sha256"):
+        return hashlib.new(algorithm, Path(path).read_bytes()).hexdigest()

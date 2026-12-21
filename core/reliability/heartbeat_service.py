@@ -1,9 +1,7 @@
-import json
-import time
+import logging
 import threading
-from typing import Dict, Optional
-
-from confluent_kafka import Producer
+import time
+import uuid
 
 from real_estate_agent.worker.kafka_producer import KafkaProducerWrapper
 
@@ -31,6 +29,7 @@ class HeartbeatService:
         """
         self.producer = producer
         self.topic = topic
+        self.worker_id = uuid.uuid4().hex
         self.interval = interval_seconds
         self._stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -42,15 +41,17 @@ class HeartbeatService:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
-            heartbeat_payload: Dict[str, str] = {
+            heartbeat_payload: dict[str, str] = {
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "status": "alive",
+                "worker_id": self.worker_id,
             }
-            self.producer.publish(
-                topic=self.topic,
-                key="heartbeat",
-                value=heartbeat_payload,
-            )
+            try:
+                self.producer.publish(
+                    topic=self.topic, key=self.worker_id, value=heartbeat_payload
+                )
+            except Exception:
+                logging.getLogger(__name__).exception("Heartbeat delivery failed")
             # Sleep for the configured interval or until stopped
             self._stop_event.wait(self.interval)
 

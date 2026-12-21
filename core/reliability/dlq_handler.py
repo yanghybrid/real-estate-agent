@@ -1,8 +1,8 @@
-import json
-from typing import Any, Dict, Optional
+from typing import Any
 
 # The DLQHandler works with any producer that implements a `publish` method.
 # It no longer imports confluent_kafka directly to avoid missing dependency errors during tests.
+
 
 class DLQHandler:
     """
@@ -30,7 +30,7 @@ class DLQHandler:
         self,
         original_msg: Any,
         error_message: str,
-        headers: Optional[Dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         """
         Publish a message to the DLQ with metadata about the failure.
@@ -63,4 +63,4 @@ class DLQHandler:
     def _current_timestamp() -> str:
         import datetime
 
-        return datetime.datetime.utcnow().isoformat(timespec="seconds") + "Z"
+        return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")

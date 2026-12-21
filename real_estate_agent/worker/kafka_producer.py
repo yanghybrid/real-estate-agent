@@ -1,127 +1,43 @@
 import json
-from typing import Any, Dict, Optional, Type
+from threading import Event
 
-# Try to import the real confluent_kafka Producer.
-# If unavailable (e.g., during tests), provide a lightweight stub.
-try:
-    from confluent_kafka import Producer
-except Exception:  # pragma: no cover
-    class _DummyProducer:
-        """Fallback producer used only for type checking / tests."""
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def produce(self, *args, **kwargs):
-            pass
-
-        def poll(self, timeout=0.0):
-            pass
-
-        def flush(self, timeout=None):
-            pass
-
-        def close(self):
-            pass
-
-    Producer = _DummyProducer  # type: ignore
-
-
-# Import BaseModel for schema validation
-from pydantic import BaseModel
+from confluent_kafka import KafkaException, Producer
 
 
 class KafkaProducerWrapper:
-    """
-    A wrapper around confluent-kafka Producer to handle structured messaging
-    for results, retries, and DLQ.
-    """
-
-    def __init__(
-        self,
-        bootstrap_servers: str,
-        **producer_kwargs: Any,
-    ) -> None:
-        """
-        Initialize the producer.
-
-        Parameters
-        ----------
-        bootstrap_servers : str
-            Comma separated list of Kafka brokers.
-        producer_kwargs : Any
-            Additional keyword arguments passed to the underlying Producer.
-        """
-        self._producer = Producer(
+    def __init__(self, bootstrap_servers, config=None):
+        self.producer = Producer(
             {
+                **(config or {}),
                 "bootstrap.servers": bootstrap_servers,
-                **producer_kwargs,
+                "enable.idempotence": True,
+                "acks": "all",
+                "delivery.timeout.ms": 30000,
             }
         )
 
-    def publish(
-        self, 
-        topic: str, 
-        key: Optional[str], 
-        value: Any, 
-        schema: Optional[Type[Any]] = None
-    ) -> None:
-        """
-        Publish a message to Kafka. Validates against schema if provided.
+    def publish(self, topic, key, value, headers=None):
+        done = Event()
+        errors = []
 
-        Parameters
-        ----------
-        topic : str
-            Target topic.
-        key : str | None
-            Message key for partitioning.
-        value : Any
-            Payload. If schema is provided, value must be compatible with schema.
-        schema : Type[Any] | None
-            Pydantic model for validation.
-        """
-        if schema:
-            if isinstance(value, BaseModel):
-                data = value.model_dump()
-            elif isinstance(value, dict):
-                # Validate and then dump
-                data = schema(**value).model_dump()
-            else:
-                raise ValueError(f"Value must be a dict or a {schema.__name__} instance when schema is provided.")
-        else:
-            if isinstance(value, BaseModel):
-                data = value.model_dump()
-            elif isinstance(value, dict):
-                data = value
-            else:
-                raise ValueError("Value must be a dictionary or a Pydantic model.")
+        def delivered(err, msg):
+            if err:
+                errors.append(err)
+            done.set()
 
-        self._producer.produce(
-            topic=topic,
-            key=key.encode("utf-8") if key else None,
-            value=json.dumps(data).encode("utf-8"),
-            headers=[("content-type", b"application/json")],
+        payload = (
+            value
+            if isinstance(value, bytes)
+            else json.dumps(value, allow_nan=False).encode()
         )
-        # Ensure delivery
-        self._producer.flush()
+        self.producer.produce(
+            topic, key=key, value=payload, headers=headers, on_delivery=delivered
+        )
+        while not done.is_set():
+            self.producer.poll(0.1)
+        if errors:
+            raise KafkaException(errors[0])
 
-    def publish_heartbeat(self, topic: str, heartbeat_data: Dict[str, Any]) -> None:
-        """
-        Publish a heartbeat message to Kafka.
-
-        Parameters
-        ----------
-        topic : str
-            Target topic.
-        heartbeat_data : dict
-            Heartbeat payload.
-        """
-        self.publish(topic=topic, key="heartbeat", value=heartbeat_data)
-
-    def poll(self, timeout: float = 0.0) -> None:
-        """Poll for delivery reports."""
-        self._producer.poll(timeout)
-
-    def close(self) -> None:
-        """Close the producer."""
-        self._producer.flush()
-        self._producer.close()
+    def close(self):
+        if self.producer.flush(32):
+            raise TimeoutError("Undelivered messages")

@@ -1,17 +1,9 @@
-from providers.base import BaseProvider, ProviderMetadata
-from core.logger import logger
+from providers.gis_cupertino import CupertinoGISProvider
 
-class GISCraper(BaseProvider):
-    """
-    Mock implementation of a GIS scraper provider.
-    """
 
-    async def validate_connection(self) -> bool:
-        """Always succeeds for the mock provider."""
-        logger.debug(f"Validating connection for {self.name}")
-        return True
+class GISCraper(CupertinoGISProvider):
+    """Legacy entry point for the ArcGIS provider."""
 
-    async def get_status(self) -> dict:
-        """Return a minimal status dictionary."""
-        logger.debug(f"Getting status for {self.name}")
-        return {"status": "ok", "provider_type": self.provider_type}
+    def __init__(self, metadata, config=None):
+        super().__init__(metadata)
+        self.config = config
