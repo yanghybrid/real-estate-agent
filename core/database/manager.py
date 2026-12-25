@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 from pathlib import Path
 from typing import Optional, List, Any, Dict, Union
@@ -15,7 +16,7 @@ class DatabaseManager:
     def _initialize_db(self):
         """Initializes the database and creates all tables required by Section 16."""
         logger.info(f"Initializing database at {self.db_path}")
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.cursor()
             
             # --- Properties & Parcels ---
@@ -292,7 +293,7 @@ class DatabaseManager:
 
     def execute_query(self, query: str, params: tuple = ()) -> List[Any]:
         """Executes a query and returns results as a list of sqlite3.Row objects."""
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute(query, params)
@@ -303,7 +304,7 @@ class DatabaseManager:
 
     def execute_non_query(self, query: str, params: tuple = ()):
         """Executes a command (INSERT, UPDATE, DELETE)."""
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.cursor()
             cursor.execute(query, params)
             conn.commit()

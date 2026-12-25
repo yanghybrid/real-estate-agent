@@ -1,0 +1,32 @@
+worker:
+  id: "vision-worker-01"
+  consumer_group: "real-estate-vision-workers-v1"
+  heartbeat_interval_seconds: 30
+
+kafka:
+  bootstrap_servers: "localhost:9092"
+  topics:
+    input: "property.image.ready"
+    output: "property.analysis.done"
+    retry: "property.analysis.retry"
+    dlq: "property.analysis.dlq"
+    heartbeat: "property.worker.heartbeat"
+  security_protocol: "PLAINTEXT"
+
+ollama:
+  endpoint: "http://localhost:11434"
+  model: "gemma3:4b"
+  timeout_seconds: 180
+  temperature: 0
+  concurrency: 1
+
+image_validation:
+  thresholds:
+    black_pixel_ratio: 0.95
+    cyan_pixel_ratio: 0.95
+    min_dimensions: [512, 512]
+    max_file_size_bytes: 10485760 # 10MB
+
+retry_policy:
+  max_retries: 3
+  backoff_base_seconds: 2

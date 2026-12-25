@@ -65,12 +65,12 @@ class AppConfig(BaseModel):
         "environment": "local",
         "timezone": "America/Los_Angeles"
     }
-    target: GeographicConfig
-    ollama: OllamaConfig
-    imagery: ImageryConfig
-    scanning: ScanningConfig
-    requests: RequestsConfig
-    scoring: ScoringConfig
-    storage: StorageConfig
-    dashboard: DashboardConfig
-    data_sources: DataSourcesConfig
+    target: GeographicConfig = Field(default_factory=GeographicConfig)
+    ollama: OllamaConfig = Field(default_factory=OllamaConfig)
+    imagery: ImageryConfig = Field(default_factory=ImageryConfig)
+    scanning: ScanningConfig = Field(default_factory=ScanningConfig)
+    requests: RequestsConfig = Field(default_factory=RequestsConfig)
+    scoring: ScoringConfig = Field(default_factory=ScoringConfig)
+    storage: StorageConfig = Field(default_factory=StorageConfig)
+    dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
+    data_sources: DataSourcesConfig = Field(default_factory=DataSourcesConfig)

@@ -1,0 +1,65 @@
+# Default configuration values for the Real Estate Agent
+
+application:
+  name: real-estate-agent
+  environment: local
+  timezone: America/Los_Angeles
+
+target:
+  country: United States
+  state: California
+  county: Santa Clara
+  city: Cupertino
+  property_types:
+    - single_family
+
+ollama:
+  base_url: http://localhost:11434
+  preferred_model: gemma4:26b
+  fallback_model: gemma3:12b
+  temperature: 0.1
+  timeout_seconds: 180
+  concurrency: 1
+
+imagery:
+  preferred_years:
+    - 2026
+    - 2025
+    - 2024
+  image_size: 768
+  parcel_buffer_meters: 3
+  prefer_local_imagery: true
+  require_verified_permissions: true
+
+scanning:
+  enabled: false
+  mode: property
+  streets_per_day: 10
+  properties_per_day: 100
+  start_time: "01:00"
+  resume_interrupted_jobs: true
+
+requests:
+  max_concurrency: 1
+  minimum_interval_seconds: 5
+  max_daily_requests: 300
+  max_retries: 3
+  respect_retry_after: true
+  stop_on_access_denied: true
+
+scoring:
+  minimum_confidence: 0.7
+  minimum_evidence_coverage: 0.6
+  candidate_threshold: 65
+  priority_threshold: 80
+
+storage:
+  database: data/database/real_estate.db
+  imagery_directory: data/imagery
+  cache_directory: data/cache
+  reports_directory: data/reports
+  max_storage_gb: 100
+
+dashboard:
+  host: 127.0.0.1
+  port: 8501

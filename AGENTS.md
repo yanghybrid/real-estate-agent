@@ -1,3 +1,58 @@
+# Autonomous Development Instructions
+
+You are responsible for completing the entire project.
+
+## Execution Rules
+
+1. Read AGENTS.md and TASKS.md before starting.
+2. Identify all incomplete tasks.
+3. Implement tasks in dependency order.
+4. Do not stop after completing one or two tasks.
+5. Do not stop after generating a development plan.
+6. Continue implementing remaining tasks.
+7. Do not ask for confirmation for routine code changes.
+8. Do not ask "Would you like me to continue?"
+9. Do not leave placeholder implementations.
+10. Do not skip, disable or weaken existing tests.
+
+## Development Cycle
+
+For each task:
+
+1. Inspect existing code.
+2. Implement the required functionality.
+3. Add automated tests.
+4. Run the relevant tests.
+5. Fix any failures.
+6. Verify acceptance criteria.
+7. Mark the task completed in TASKS.md.
+8. Immediately proceed to the next incomplete task.
+
+## Failure Recovery
+
+- Investigate errors before retrying.
+- Fix dependency and implementation issues.
+- Do not repeatedly attempt the same failed solution.
+- Record blockers in BLOCKERS.md.
+- Continue with independent tasks when possible.
+
+## Completion Criteria
+
+Stop only when:
+
+- All tasks are implemented and verified.
+- All automated tests pass.
+- Documentation is updated.
+- Or a genuine blocker prevents further progress.
+
+## Safety
+
+- Preserve existing user data.
+- Do not delete unrelated files.
+- Do not expose credentials.
+- Do not bypass security controls.
+- Do not push code or deploy without authorization.
+
 # Agents Documentation
 
 This project utilizes a multi-agent architecture to decompose complex real estate analysis tasks.

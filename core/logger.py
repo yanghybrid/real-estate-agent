@@ -1,20 +1,6 @@
-import logging
-import sys
+"""Share the structured logging configuration across both import paths."""
 
-def setup_logging(level=logging.INFO):
-    """Sets up structured logging to stdout."""
-    logger = logging.getLogger("real_estate_agent")
-    logger.setLevel(level)
-    
-    handler = logging.StreamHandler(sys.stdout)
-    formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    )
-    handler.setFormatter(formatter)
-    
-    if not logger.handlers:
-        logger.addHandler(handler)
-    
-    return logger
+from real_estate_agent.core.logging import JsonFormatter, get_logger
 
-logger = setup_logging()
+logger = get_logger("real_estate_agent")
+__all__ = ["JsonFormatter", "get_logger", "logger"]
